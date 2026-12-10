@@ -249,6 +249,7 @@ export function ExcalidrawVerticalToolbar({
                       }
                     }}
                     aria-label={`Kształt: ${SHAPE_CONFIG[selectedShape].label}`}
+                    aria-pressed={isShapeActive}
                     className={`relative p-1.5 rounded-md transition-colors flex items-center justify-center cursor-pointer ${
                       isShapeActive
                         ? 'bg-blue-500/20 text-blue-600'
@@ -481,6 +482,7 @@ function ToolbarButton({
         disabled={disabled}
         data-testid={testId}
         aria-label={title}
+        aria-pressed={active}
         className={`relative p-1.5 rounded-md transition-colors flex items-center justify-center ${
           active ? 'bg-blue-500/20 text-blue-600' : 'text-gray-700 hover:bg-gray-100'
         } ${disabled ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer'}`}
