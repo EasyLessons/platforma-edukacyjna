@@ -31,8 +31,28 @@
 .easylesson-board .App-toolbar-content,
 .easylesson-board .App-top-bar,
 .easylesson-board .HintViewer,
-.easylesson-board .App-menu_top {
+.easylesson-board .App-menu_top .shapes-section,
+.easylesson-board .App-menu_top .layer-ui__wrapper__top-right,
+.easylesson-board .App-menu_top__left > :not(.selected-shape-actions) {
   display: none !important;
+}
+
+/*
+ * Properties panel (kolor, grubość, przezroczystość, warstwy) - jedyna widoczna część
+ * `.App-menu_top`. Pozycja względem FixedSideContainer (ten ma już 16px od krawędzi
+ * tablicy): na prawo od pionowego paska narzędzi (16 + 46 + 12 px), pod kartą
+ * nagłówka (16 + 56 + 12 px). Absolute, nie fixed - przesuwa się razem z tablicą,
+ * gdy panel tablic jest wysunięty.
+ */
+.easylesson-board .App-menu_top {
+  pointer-events: none;
+}
+
+.easylesson-board .App-menu_top .selected-shape-actions {
+  position: absolute;
+  top: 68px;
+  left: 58px;
+  pointer-events: auto;
 }
 
 /*
