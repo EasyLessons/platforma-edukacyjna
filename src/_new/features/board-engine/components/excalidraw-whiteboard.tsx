@@ -35,6 +35,10 @@ import {
   safeInset,
 } from '@/_new/features/whiteboard/hooks/use-whiteboard-ui-metrics';
 import { GraduationCap } from 'lucide-react';
+import { ConfirmationModal } from '@/_new/shared/ui/confirmation-modal';
+import { createLogger } from '@/_new/lib/logger';
+
+const log = createLogger('board-engine/excalidraw-whiteboard');
 
 /** Narzedzia dostepne, gdy tablica osiagnela limit elementow (nic nie dodaja). */
 const TOOLS_ALLOWED_AT_LIMIT = new Set(['selection', 'lasso', 'eraser', 'hand', 'laser']);
@@ -58,6 +62,27 @@ const ExcalidrawBoard = dynamic(() => import('./excalidraw-board').then((m) => m
 });
 
 export type BoardRole = 'owner' | 'editor' | 'viewer';
+
+/**
+ * Czyści tablicę tak, żeby zobaczyli to wszyscy: każdy żywy element dostaje `isDeleted`
+ * z podbitą wersją (newElementWith), więc binding.pushLocal zapisuje tombstony do Y.Doc.
+ * `resetScene` tylko zerował scenę lokalnie - Y.Doc zostawał pełny i po F5 wszystko wracało.
+ * Jeden krok historii (IMMEDIATELY): Ctrl+Z przywraca elementy, też u innych.
+ * Zwraca liczbę usuniętych elementów.
+ */
+export async function clearBoard(api: ExcalidrawImperativeAPI): Promise<number> {
+  // Runtime Excalidraw only via dynamic import - this module is rendered with SSR
+  const { newElementWith, CaptureUpdateAction } = await import('@excalidraw/excalidraw');
+  const elements = api.getSceneElementsIncludingDeleted();
+  const liveCount = elements.filter((el) => !el.isDeleted).length;
+  if (liveCount === 0) return 0;
+  api.updateScene({
+    elements: elements.map((el) => (el.isDeleted ? el : newElementWith(el, { isDeleted: true }))),
+    appState: { selectedElementIds: {}, selectedGroupIds: {}, editingGroupId: null },
+    captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+  });
+  return liveCount;
+}
 
 export interface ExcalidrawWhiteboardProps {
   boardId: string;
@@ -150,13 +175,20 @@ function BoardSession({
     panels.toggle('calculator');
   }, [panels]);
 
+  // Clear board: confirmation modal, then tombstones synced through Y.Doc
+  const [isClearOpen, setIsClearOpen] = useState(false);
   const handleClearCanvas = useCallback(() => {
     if (!api || readOnly) return;
-    if (
-      typeof window !== 'undefined' &&
-      window.confirm('Czy na pewno chcesz wyczyścić całą tablicę?')
-    ) {
-      api.resetScene();
+    setIsClearOpen(true);
+  }, [api, readOnly]);
+  const closeClearModal = useCallback(() => setIsClearOpen(false), []);
+  const confirmClearCanvas = useCallback(async () => {
+    setIsClearOpen(false);
+    if (!api || readOnly) return;
+    try {
+      await clearBoard(api);
+    } catch (error) {
+      log.error('Czyszczenie tablicy nie powiodło się', error);
     }
   }, [api, readOnly]);
 
@@ -316,6 +348,17 @@ function BoardSession({
 
       {/* 9. Ukryty input dla PDF */}
       {!readOnly && <PdfImport api={api} inputRef={pdfInputRef} />}
+
+      {/* 9a. Potwierdzenie czyszczenia tablicy (kosz w pasku narzędzi) */}
+      <ConfirmationModal
+        isOpen={isClearOpen}
+        onClose={closeClearModal}
+        onConfirm={confirmClearCanvas}
+        title="Wyczyścić tablicę?"
+        message="Wszystkie elementy znikną u wszystkich osób na tej tablicy. Możesz to cofnąć przez Ctrl+Z."
+        confirmText="Wyczyść"
+        confirmVariant="destructive"
+      />
 
       {/* 10. Statusy arkusza, limitu elementów i połączenia */}
       {(sheetState === 'loading' || sheetState === 'error') && (
