@@ -436,7 +436,8 @@ _(Stan z 12.10.2026. Slot `topRightExtra` usunięty w #143; gdzie są przyciski 
 | `toolbar_visible` | decyzja | pasek to pasek Excalidraw ("własny pasek - nie teraz") |
 
 _Od #123 nieaktualne wiersze „Pasek narzędzi, zoom…” i `toolbar_visible`: pasek i zoom są nasze, `toolbar_visible`
-chowa naszą szynę; osoby online są w nagłówku (#146). Szczegóły - „Poprawka 10.12.2026” niżej._
+chowa naszą szynę; osoby online (#146) i „Rozmowa” (Daily) są w prawej karcie nagłówka (`header-right-card.tsx`).
+Szczegóły - „Poprawka 10.12.2026” niżej._
 
 ## Etap B2 - elementy EasyLesson przy Excalidraw (12.10.2026)
 
