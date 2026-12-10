@@ -23,7 +23,13 @@ import { PanelLayer, availablePanels, useBoardPanels } from '../panels/board-pan
 import { useNoteElements, insertNote, NEW_NOTE_CONTENT } from '../elements/note';
 import { PdfImport } from '../elements/pdf-import';
 import { insertTable } from '../elements/table';
-import { TableToolbar, useSelectedTable } from '../elements/table-toolbar';
+import {
+  TABLE_TOOLBAR_SIDE_CLEARANCE,
+  TableToolbar,
+  tableToolbarPlacement,
+  useBoardWidth,
+  useSelectedTable,
+} from '../elements/table-toolbar';
 import { useSheetInsert } from '../templates/use-sheet-insert';
 import { useElementLimit } from '../yjs/use-element-limit';
 import { ExcalidrawHeader } from './excalidraw-header';
@@ -151,6 +157,9 @@ function BoardSession({
   const [sceneSynced, setSceneSynced] = useState(false);
   const markSceneSynced = useCallback(() => setSceneSynced(true), []);
   const tableSelection = useSelectedTable(api, readOnly);
+  const [boardEl, setBoardEl] = useState<HTMLDivElement | null>(null);
+  const boardWidth = useBoardWidth(boardEl);
+  const tableToolbarAtBottom = tableToolbarPlacement(boardWidth) === 'bottom';
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const { startEditing } = notes;
 
@@ -254,6 +263,7 @@ function BoardSession({
 
   return (
     <div
+      ref={setBoardEl}
       className="relative h-full w-full overflow-hidden"
       onDoubleClickCapture={notes.handleDoubleClickCapture}
     >
@@ -357,8 +367,8 @@ function BoardSession({
         demo={!!guest}
       />
 
-      {/* 8. Pasek narzędzi tabeli */}
-      <TableToolbar api={api} selection={tableSelection} />
+      {/* 8. Pasek narzędzi tabeli (na wąskiej tablicy - na dole, w stosie statusów) */}
+      {!tableToolbarAtBottom && <TableToolbar api={api} selection={tableSelection} />}
 
       {/* 9. Ukryty input dla PDF */}
       {!readOnly && <PdfImport api={api} inputRef={pdfInputRef} />}
@@ -411,6 +421,14 @@ function BoardSession({
                     ? 'Brak połączenia z serwerem - tablica działa tylko u Ciebie.'
                     : 'Brak połączenia - zmiany zapiszą się po powrocie sieci.'}
           </div>
+        )}
+        {tableToolbarAtBottom && (
+          <TableToolbar
+            api={api}
+            selection={tableSelection}
+            placement="bottom"
+            maxWidth={boardWidth - 2 * TABLE_TOOLBAR_SIDE_CLEARANCE}
+          />
         )}
       </div>
     </div>
