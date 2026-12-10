@@ -4,7 +4,7 @@ Miejsce na realne buble znalezione w czasie pracy/testów (nie mylić z `docs/mi
 
 Format wpisu: co się dzieje, jak to odtworzyć, co naprawdę się dzieje pod spodem (root cause), jak groźne, opcje naprawy. Priorytet ustawiany ręcznie — wysoki/średni/niski.
 
-**Uwaga (21.09.2026):** wpisy #1–#3 dotyczą ścieżki **legacy** synchronizacji tablicy (Supabase Broadcast + `board_elements`). W ścieżce Yjs (`NEXT_PUBLIC_WHITEBOARD_YJS=true`, patrz `architecture/pipelines.md` §2b) te problemy nie występują z założenia (CRDT rozwiązuje konflikty, brak limitu 256 KB/wiadomość). Po wyłączeniu ścieżki legacy wpisy #1–#3 do usunięcia, nie do naprawy.
+**Uwaga (21.09.2026, uzupełniona 10.11.2026):** wpisy #1–#3 dotyczą dawnej ścieżki **legacy** synchronizacji elementów tablicy (Supabase Broadcast + `board_elements`). Na `release/baseline` tej ścieżki już nie ma: elementy w obu silnikach idą przez Yjs/Hocuspocus (`architecture/pipelines.md` §2b), tabela `board_elements` jest usunięta (migracja `d315e28cb69c`), a flaga `NEXT_PUBLIC_WHITEBOARD_YJS` nie istnieje w kodzie. Wpisy #1–#3 są więc historyczne (opisują kod, którego nie ma) i zostają do czasu **etapu F** (usunięcie starego silnika, `migration-status.md`) — wtedy do skasowania, nie do naprawy. Nowe wpisy od #8 niżej (audyt 10.11.2026); #13–#18 to otwarte punkty układu tablicy Excalidraw po PR #137–#146 (10.12.2026).
 
 ---
 
@@ -289,6 +289,8 @@ Wysoki priorytet mimo że to "tylko" UI (bez utraty danych) — bo to dwie z naj
 
 Zweryfikowane: `npx tsc --noEmit` scoped na oba zmienione pliki — zero błędów. **Nie zweryfikowane jeszcze na żywo** (wymaga wdrożenia na produkcję — patrz uwaga o niewypchniętych commitach w tej samej sesji) — do przetestowania po `git push`: zaproś kogoś do workspace'u i sprawdź czy lista odświeża się bez F5 po akceptacji; utwórz tablicę z szablonu i sprawdź czy pojawia się na liście bez F5 po powrocie do dashboardu.
 
+**Stan 10.11.2026 (`release/baseline`):** obie poprawki są w kodzie — `src/_new/features/dashboard/components/header/DashboardHeader.tsx` woła `useWorkspaces()` i używa `refreshWorkspacesProp ?? refreshWorkspacesFallback` (linie 50–51), `src/_new/features/dashboard/components/TemplateSection.tsx` robi `queryClient.invalidateQueries({ queryKey: boardKeys.workspace(workspaceId) })` po utworzeniu tablicy (linia 207). Potwierdzenia na żywo (produkcja, dwie karty) nie ma w żadnym zapisie — wpis zostaje jako „naprawione w kodzie, niezweryfikowane ręcznie”; brak też testu automatycznego na ten scenariusz.
+
 ---
 
 ## 5. Makiety w panelu konta: adresy, płatności, bezpieczeństwo — bez backendu (niski priorytet, świadome)
@@ -307,9 +309,11 @@ Myli usera (może sądzić, że zapisał kartę/adres). Nie psuje niczego innego
 
 Zostają w folderze `_mock/` jako zalążek przyszłych sekcji konta (opis w `README.md` obok). Realna funkcja = endpointy + `api/` + hooki w `features/account` i usunięcie `_mock/`. Do tego czasu: nie rozbudowywać makiet.
 
-## 6. Warningi ESLint: zostało 52 (49 × `react-hooks/exhaustive-deps`, 2 × `no-console`, 1 nieużyty `eslint-disable`) (niski priorytet)
+## 6. Warningi ESLint: zostało 49 (niski priorytet)
 
 **Zgłoszone:** 22.09.2026, PR `chore/logger-no-console`.
+
+**Stan 10.11.2026 (`release/baseline`):** `npm run lint` = 0 błędów, **49 warningów** (było 52 we wrześniu). Rozkład per reguła i plik nie został przeliczony na nowo — poniższy podział pochodzi z 22.09 i jest orientacyjny; „strefa Bartka / gałąź `feature/whiteboard-yjs`” już nie obowiązuje (Yjs jest w `main`), a pliki starego silnika (`whiteboard-canvas.tsx`, `realtime/*`) znikają w etapie F, więc ich warningów nie ma sensu naprawiać osobno.
 
 ### Co się dzieje
 
@@ -330,7 +334,7 @@ Osobny PR per feature, każdy warning z uzasadnieniem: albo brakująca zależno�
 
 ### Co się dzieje
 
-Przeglądarki trzymają kopie tablic w IndexedDB (opis: `architecture/pipelines.md` §2b, „Kopia lokalna”). CRDT scala kopię klienta z serwerem przy każdym połączeniu, więc stan serwera nie jest już jedynym źródłem prawdy dla zmian, które klient ma lokalnie.
+Przeglądarki trzymają kopie tablic w IndexedDB (opis: `architecture/pipelines.md` §2b, „Kopia lokalna”). CRDT scala kopię klienta z serwerem przy każdym połączeniu, więc stan serwera nie jest już jedynym źródłem prawdy dla zmian, które klient ma lokalnie. Dotyczy **obu** silników — Excalidraw też używa `useYjsLocalCache` (`board-engine/yjs/use-board-connection.ts`), więc wpis zostaje po etapie F.
 
 ### Skutki
 
@@ -344,6 +348,210 @@ Przeglądarki trzymają kopie tablic w IndexedDB (opis: `architecture/pipelines.
 2. Wstrzymać whiteboard-sync (Render → Suspend), żeby dokument w pamięci Hocuspocusa nie nadpisał przywróconego.
 3. Przywrócić wiersz `board_documents`, wznowić whiteboard-sync.
 4. Otwarte w tym czasie karty nadal mają starą wersję w pamięci — jeśli to istotne, poprosić użytkowników tablicy o przeładowanie przed kontynuowaniem pracy.
+
+## 8. Stopka landingu: placeholderowy telefon, prawdopodobnie nieistniejące linki social (niski priorytet, treść)
+
+**Aktualizacja 10.11.2026 (release/baseline):** link `/faq` poprawiony na `/docs/faq` (commit `f9cf610`); `/api/contact` przepisany (commit `ebb75b7`): mail jako `text` z `reply_to` nadawcy, nadawca `EasyLesson <onboarding@resend.dev>`, limit per IP, honeypot — nadawca z własnej domeny wymaga weryfikacji domeny w Resend (Patryk). Telefon i linki social nadal do decyzji.
+
+**Zgłoszone:** 10.11.2026, audyt `release/baseline`.
+
+### Co się dzieje
+
+`src/_new/features/landing/navigation/Footer.tsx`: `href="tel:+48123456789"` (linia 86) to numer-wypełniacz; linki social `https://youtube.com/@easylesson`, `https://instagram.com/easylesson`, `https://facebook.com/easylesson` (linie 39–64) prawdopodobnie nie prowadzą do istniejących profili (nie da się tego sprawdzić w kodzie — do potwierdzenia przez Patryka); link `href="/faq"` (linia 194) prowadzi do 404, bo FAQ jest pod `/docs/faq` (`src/app/(info)/docs/faq/page.tsx`). Adres e-mail `kontakt@easylesson.app` jest poprawny i spójny z `/contact`, stronami prawnymi i `UpgradeModal`. Pokrewne: formularz `/api/contact` (`src/app/api/contact/route.ts`) wysyła maile z nadawcą `Acme <onboarding@resend.dev>` (domyślny nadawca testowy Resend) i tytułem o „Dziale Sprzedaży” — do podmiany na zweryfikowaną domenę `easylesson.app`.
+
+### Jak groźne
+
+Użytkownik dzwoni donikąd albo trafia na 404 — psuje wiarygodność strony, nie dotyka danych.
+
+### Opcje
+
+Usunąć telefon (albo wstawić prawdziwy), usunąć linki do profili, które nie istnieją, zmienić `/faq` na `/docs/faq`. Zmiana czysto treściowa, bez ryzyka.
+
+## 9. `/whiteboard` bez `?boardId=` otwiera tablicę `demo-board` bez synchronizacji — relikt starego demo (niski priorytet, znika w etapie F)
+
+**Zgłoszone:** 10.11.2026, audyt `release/baseline`.
+
+### Co się dzieje
+
+`src/app/(whiteboard)/whiteboard/page.tsx` linia 99: `const id = searchParams.get('boardId') || 'demo-board'`. Bez parametru strona renderuje tablicę o id `demo-board`: `whiteboard-sync` odrzuci taki dokument (nie pasuje do wzorca `demo-<16–64 znaki>` z `whiteboard-sync/src/demo.ts`, a `GET /whiteboard/{id}/access` wymaga liczbowego id), więc nic się nie synchronizuje ani nie zapisuje, a przyciski ustawień/udostępniania są ukryte warunkiem `boardId !== 'demo-board'`. `src/middleware.ts` (linie 33–36) dodatkowo przepuszcza niezalogowanego na `/whiteboard`, gdy ma cookie `demo_mode=true` — nic w kodzie tego cookie już nie ustawia (demo bez konta to `/demo/<id>`, `pipelines.md` §2d).
+
+### Jak groźne
+
+Mylące (pusta „tablica”, która nic nie zapisuje), ale wejście wymaga ręcznego wpisania adresu. Nie dotyka danych.
+
+### Opcje
+
+Zamiast fallbacku `demo-board`: przekierowanie na `/dashboard` (zalogowany) albo `/login`; usunięcie gałęzi `demo_mode` z middleware. Do zrobienia razem z etapem F (ten sam plik strony traci gałąź legacy).
+
+## 10. Telefon: nagłówek tablicy Excalidraw nie ma logo ani przycisku powrotu — w demo brak drogi na landing (NAPRAWIONE 10.11.2026)
+
+**Zgłoszone:** 10.11.2026, audyt `release/baseline`. **Naprawione** tego samego dnia (commit `3a15d49`): w gałęzi phone lewa karta ma kompaktowy przycisk z logo (`data-testid="header-home-button"`, prowadzi do `homeHref`) obok przycisku sidebara. Zweryfikowane vitest + typecheck; bez osobnego testu e2e (do dopisania w `demo.spec.ts`/`board-engine.mobile.spec.ts`). Od #146 (10.12.2026) lewa karta jest w osobnym pliku `board-engine/components/header-left-card.tsx` (przycisk `header-home-button` tam), numery linii niżej są nieaktualne. Opis pierwotny poniżej.
+
+### Co się dzieje
+
+`src/_new/features/board-engine/components/excalidraw-header.tsx`, lewy górny róg (linie 155–168): przy `metrics.isPhoneLayout` renderowany jest wyłącznie przycisk sidebara (i tylko gdy strona poda `onSidebarToggle`); karta z logo i linkiem `homeHref` (`/` dla demo, panel dla zalogowanego — linie 80–81, 170–172) jest tylko w gałęzi desktop. Na `/demo/<id>` na telefonie nie ma więc żadnego elementu prowadzącego z powrotem na landing — zostaje gest „wstecz” przeglądarki.
+
+### Jak groźne
+
+Gość testujący demo z telefonu nie ma w aplikacji drogi do rejestracji/landingu; zalogowany ma sidebar, więc u niego to tylko brak logo.
+
+### Opcje
+
+W gałęzi phone dodać kompaktowy przycisk z logo/strzałką prowadzący do `homeHref` (obok przycisku sidebara, a w demo zamiast niego). Test: `e2e/board-engine.mobile.spec.ts` / `e2e/demo.spec.ts`.
+
+## 11. Strony prawne: różne nazwy podmiotu („EasyLesson.pl” vs „Easylesson Sp. z o.o.”) (średni priorytet, do potwierdzenia przez Patryka)
+
+**Zgłoszone:** 10.11.2026, audyt `release/baseline`.
+
+### Co się dzieje
+
+`src/app/(info)/terms/page.tsx` linia 16 mówi o „Platformie Edukacyjnej **EasyLesson.pl**”, a `src/app/(info)/privacy-policy/page.tsx` (linie 16, 302) o administratorze „**Easylesson Sp. z o.o.**”. W kodzie nie ma źródła prawdy o podmiocie; wg `ADR-silnik-tablicy.md` §7 Patryk nie ma jeszcze działalności, więc spółka z o.o. w polityce prywatności jest najpewniej szablonem. Powiązane: SEC-17 w `docs/security/AUDYT-2026-09.md` (polityka nie wymienia procesorów: Gemini, Supabase, Resend, Daily).
+
+### Jak groźne
+
+Niespójne dane podmiotu w dokumentach prawnych; nie dotyka działania aplikacji.
+
+### Opcje
+
+Patryk ustala właściwą nazwę podmiotu i domenę; jedna poprawka w obu plikach (plus `terms-of-use`, `gdpr`, `cookies-policy` do przejrzenia pod tym kątem).
+
+## 12. Sekcja cennika na landingu obiecuje co innego niż robi produkt (średni priorytet, treść vs kod)
+
+**Zgłoszone:** 10.11.2026, audyt `release/baseline`.
+
+### Co się dzieje
+
+`src/_new/features/landing/sections/PricingSection.tsx`: trzy plany („Starter”, „Premium”, „Inteligentny Korepetytor” — linie 152–182), przyciski „Kup plan Premium” / „Kup plan AI Tutor” prowadzące do `/register?plan=...`, „3 aktywne tablice jednocześnie” (linia 14), „Przełączaj miesięcznie lub rocznie” (linia 119). Kod ma dwa plany `free`/`premium` bez płatności (`backend/api/v1/plans/limits.py`), a limity Free to 2 przestrzenie / 3 tablice **na przestrzeń** / 1000 elementów / 100 MB; parametr `?plan=` nie jest nigdzie obsługiwany (żadnego `searchParams.get('plan')` w `(auth)/register` ani `features/auth`); Premium nadaje się ręcznie SQL-em (`docs/plan-subskrypcje.md`). Te same linki `/register?plan=...` są też w `landing/navigation/mega-menus/PricingMegaMenu.tsx`.
+
+### Jak groźne
+
+Użytkownik klika „Kup” i trafia na zwykłą rejestrację; obietnice z landingu nie mają pokrycia. Nie dotyka danych.
+
+### Opcje
+
+Do czasu płatności (Stripe, `roadmap.md`): sekcja z dwoma planami (Free z realnymi limitami, Premium „wkrótce / napisz na kontakt@easylesson.app”) albo ukrycie cennika. Treść do decyzji Patryka.
+
+## 13. Ctrl+K: wyszukiwarka wzorów vs edytor linku Excalidraw (niski priorytet, rozstrzygnięte w #146)
+
+**Zgłoszone:** 10.12.2026, analiza układu tablicy. **Rozstrzygnięte** w #146 (`f0ec5ee`); wpis zostaje, bo skrót zmienia znaczenie zależnie od zaznaczenia.
+
+### Co się dzieje
+
+Ctrl+K w Excalidraw to akcja `hyperlink` (edytor linku zaznaczonego elementu), u nas także „Szukaj wzorów (Ctrl+K)”. Przed #146 skrót łapały dwa listenery (atrapa wyszukiwarki w nagłówku + `SmartSearchBar`), a `stopPropagation` Excalidraw na `document` nie zatrzymywał listenera wyszukiwarki (React w Next App Router też słucha na `document`) — przy zaznaczonym elemencie otwierały się oba. Teraz jest jeden listener w `SmartSearchBar` z filtrem `shouldHandleShortcut` = `!isExcalidrawLinkShortcut(...)` (`board-engine/panels/board-panels.tsx`): fokus w `.excalidraw`, poza polem tekstowym, i dokładnie jeden zaznaczony element → skrót dostaje Excalidraw; w każdym innym przypadku otwiera się wyszukiwarka.
+
+### Jak groźne
+
+Nic się nie psuje. Użytkownik z jednym zaznaczonym elementem, który chce szukać wzoru, dostaje edytor linku; podpowiedź „Ctrl+K” w wyszukiwarce tego nie mówi.
+
+### Opcje
+
+Zostawić (tak jak Excalidraw) albo dopisać w podpowiedzi „Esc, potem Ctrl+K”. Bez zmian w kodzie do decyzji Patryka.
+
+## 14. Siatka tablicy Excalidraw bez osi i bez „zeszytu” (średni priorytet, różnica względem starej tablicy)
+
+**Zgłoszone:** 10.12.2026, analiza układu tablicy.
+
+### Co się dzieje
+
+Ustawienie tablicy `grid_visible` („Siatka i osie na tle tablicy.” w `whiteboard/components/panels/board-settings-panel.tsx`) na Excalidraw włącza tylko natywną siatkę (`gridModeEnabled={gridVisible}` w `board-engine/components/excalidraw-board.tsx`). Stary silnik rysował siatkę kartezjańską z osiami X/Y, podziałką i punktem (0,0) (`whiteboard/components/canvas/grid.tsx`, `drawGrid`). Na Excalidraw nie ma osi ani siatki w kratkę „jak w zeszycie”; opis ustawienia obiecuje osie.
+
+### Jak groźne
+
+Dla matematyki (wykresy, układ współrzędnych na lekcji) to brak funkcji ze starej tablicy; dane nie są zagrożone.
+
+### Opcje
+
+Osie jako tło rysowane pod sceną (Excalidraw nie ma API na własne tło płótna - do sprawdzenia: warstwa pod `canvas` przeliczana ze `scrollX/scrollY/zoom`, jak pasek tabeli w `elements/table-anchor.ts`) albo zablokowany element-tło. Do czasu decyzji: poprawić opis ustawienia na Excalidraw.
+
+## 15. Tab w zaznaczonej komórce tabeli przechodzi do przycisków UI, a nie do następnej komórki (niski priorytet, nowa funkcja)
+
+**Zgłoszone:** 10.12.2026 (#140, poza zakresem tamtego PR).
+
+### Co się dzieje
+
+Zaznaczona tabela/komórka + Tab → przeglądarka przenosi fokus na kolejne przyciski interfejsu. W `board-engine/elements/` (`table.ts`, `table-toolbar.tsx`) nie ma obsługi klawisza Tab - komórka to natywna etykieta prostokąta Excalidraw, więc nawigacja jak w arkuszu nie istnieje. Po #140 Tab nie przewija już płótna (stopka `display: none`, `.excalidraw { overflow: clip }`), więc zostaje tylko brak oczekiwanego zachowania.
+
+### Jak groźne
+
+Niewygodne przy wypełnianiu tabeli z klawiatury; nic się nie psuje.
+
+### Opcje
+
+Listener Tab/Shift+Tab przy zaznaczonej komórce (`customData.kind === 'table-cell'`): zaznacz następną/poprzednią komórkę po `row`/`col` i wejdź w edycję etykiety. Osobny PR z testem.
+
+## 16. Podświetlenie dodawania do ramki (frame) w kolorze Excalidraw, nie EasyLesson (niski priorytet, ograniczenie biblioteki)
+
+**Zgłoszone:** 10.12.2026 (#142).
+
+### Co się dzieje
+
+Akcent tablicy jest niebieski (decyzja Patryka 10.12.2026, zmienne `--color-primary*` w `board-engine/components/excalidraw-theme.css`), ale podświetlenie elementów dodawanych do ramki Excalidraw rysuje na sztywno `rgb(0,118,255)` - nie czyta zmiennej CSS.
+
+### Jak groźne
+
+Kosmetyka: drugi, nieco inny niebieski.
+
+### Opcje
+
+Nic po naszej stronie (CSS go nie dosięga). Sprawdzić przy podbiciu Excalidraw powyżej 0.18.1 albo zgłosić upstream.
+
+## 17. Ciemny motyw tablicy Excalidraw nieskórowany - wyłączony (niski priorytet, świadome)
+
+**Zgłoszone:** 10.12.2026, analiza układu tablicy.
+
+### Co się dzieje
+
+`UIOptions.canvasActions.toggleTheme: false` (`board-engine/components/excalidraw-board.tsx`), a kolory EasyLesson w `excalidraw-theme.css` są tylko dla `:not(.theme--dark)`. Nasze panele (nagłówek, szyna, zoom, panele) mają wyłącznie jasne tokeny.
+
+### Jak groźne
+
+Brak trybu ciemnego na tablicy; nic się nie psuje.
+
+### Opcje
+
+Gdy będzie potrzebny: tokeny ciemne dla naszych kart + nadpisania `.theme--dark`, potem włączyć `toggleTheme`.
+
+## 18. Osoby online w nagłówku tylko z awareness: inicjały zamiast zdjęć, jedna osoba w dwóch kartach = dwa awatary (niski priorytet)
+
+**Zgłoszone:** 10.12.2026 (#146).
+
+### Co się dzieje
+
+Stos awatarów (`board-engine/components/header-right-card.tsx`, `useBoardPresence`) czyta `appState.collaborators`, który zasila awareness Hocuspocusa (`yjs/awareness-collaborators.ts`). Stan awareness ma tylko `user: { name, color }`, a kluczem jest `clientID` połączenia, nie id użytkownika. Skutki: zamiast zdjęcia profilowego inicjały w kolorze kursora; ta sama osoba w dwóch kartach/urządzeniach to dwa awatary; w wąskim nagłówku (< 900 px) widać tylko „+N”. Lista pokazuje tylko połączonych teraz, nie członków tablicy.
+
+### Jak groźne
+
+Kosmetyka / mylące przy wielu kartach; nie dotyka danych.
+
+### Opcje
+
+Dopisać do stanu awareness `userId` i `avatarUrl` (`excalidraw-board.tsx`, `awareness.setLocalState(me)`, typ `LocalAwarenessState`) i grupować po `userId` w `presenceFrom`. Bez zmian w `whiteboard-sync`.
+
+## Naprawione (10.12.2026, układ tablicy Excalidraw, PR #137–#146 na `release/baseline`)
+
+Krótkie wpisy — pełny opis w PR-ach i `architecture/ADR-silnik-tablicy.md` („Poprawka 10.12.2026”).
+
+- **Panel właściwości (kolor, grubość, przezroczystość) niedostępny** — CSS chował całe `.App-menu_top` (#137); da się go schować i przywrócić strzałką przy aktywnym narzędziu (#138, #139).
+- **Nagłówek: lewa karta, wyszukiwarka i prawa karta nachodziły na siebie** na węższym ekranie; ikona „Udostępnij” nad napisem (#138, układ siatki dopracowany w #146).
+- **Tab przewijał płótno o ~10 000 px** (fokus na ukrytym przycisku zoomu natywnej stopki) (#140).
+- **Zoom z przycisków przybliżał od lewego górnego rogu** zamiast od środka widoku (#141).
+- **„Wyczyść tablicę” czyściło tylko lokalnie** (`api.resetScene()`): inni nic nie widzieli, po F5 elementy wracały — teraz tombstony przez Y.Doc (#143).
+- **Pasek tabeli wisiał pod nagłówkiem, daleko od tabeli** — teraz przy zaznaczonej tabeli (#144).
+- **Szyna narzędzi wchodziła na nagłówek przy niskim oknie; cofnij/ponów z szyny nie działało** (martwy fallback `KeyboardEvent`) (#145).
+- **Dwie wyszukiwarki (atrapa + prawdziwa) i dwa listenery Ctrl+K; zdublowane „Kopiuj link” i „Zmień wersję” w lewej karcie** (#146, patrz #13).
+
+## Naprawione (10.11.2026, audyt przed BASELINE na `release/baseline`)
+
+Krótkie wpisy — pełny opis w komunikatach commitów.
+
+- **„Moje Szablony” na tablicy Excalidraw** otwierało `SavedAssetsPanel` starego silnika: przeciągnięcie zasobu nic nie robiło (Excalidraw nie obsługuje tego dropu), a nic na Excalidraw nie tworzyło zasobów. Przycisk i panel usunięte z tablicy (`3a15d49`); kod panelu zostaje do etapu F. Decyzja produktowa: czy zastąpić biblioteką Excalidraw (`UIOptions`/`updateLibrary`).
+- **„Test głosu” w menu ⋮ nagłówka** pokazywał fałszywy toast „Mikrofon działa prawidłowo” bez żadnego testu — usunięte (`3a15d49`).
+- **Ustawienie tablicy „Toolbar” (`toolbar_visible`) było ignorowane** na Excalidraw — teraz chowa własny pionowy pasek (`3a15d49`).
+- **Kotwica `/#pricing`** (menu użytkownika, nagłówek tablicy, Tutor AI) nie działała, bo sekcja cennika miała `id="pakiet-premium"` — id zmienione na `pricing`, stopka i regulamin zaktualizowane (`f9cf610`).
+- **Panel konta „Edytuj / Zapisz zmiany”** nic nie zapisywało (`TODO` w kodzie; `PUT /users/me` przyjmuje tylko `avatar_url`) — formularz usunięty, pola tylko do odczytu, etykieta „Nazwa użytkownika” (`98edabd`). Edycja nazwy = nowa funkcja (endpoint), decyzja produktowa.
+- **`/api/contact`** bez limitu, walidacji długości i z HTML-em od nadawcy w mailu (SEC-08) — patrz #8 (`ebb75b7`).
+- **Gość bez konta był wyrzucany z landingu na `/login`** (także `/register`, `/reset-password`, `/docs`, `/product`, strony prawne): `AuthProvider` w root layoucie woła `/auth/me`, 401 → nieudany refresh → `logoutAndRedirect`, a lista ścieżek publicznych znała tylko `/login`, `/rejestracja` (nieistniejąca trasa), `/auth`, `/demo`. Zalogowani tego nie widzieli. Teraz publiczne = wszystko poza `/dashboard` i `/whiteboard` (jak `matcher` w `middleware.ts`), e2e sprawdza `/`, `/register`, `/docs/faq` (`cd48f0b`).
+- **CSP blokowałaby wideo hero landingu** (`media-src` bez hosta R2 z `HeroSection.tsx`/`ProductHero.tsx`) — host dopisany, e2e landingu pod CSP (`204259b`).
 
 ## Zasada
 

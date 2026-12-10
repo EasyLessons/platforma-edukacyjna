@@ -19,7 +19,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import type * as Y from 'yjs';
 import {
   Excalidraw,
@@ -66,6 +65,14 @@ import type { BoardFileSync } from '../files/board-file-sync';
 const PUSH_THROTTLE_MS = 50;
 const POINTER_THROTTLE_MS = 40;
 
+/**
+ * Pozycja okna f(x): na prawo od panelu właściwości Excalidraw (left 74 + ~220 px + 12 odstępu,
+ * patrz properties-panel-toggle.tsx), więc nie zasłania ani szyny narzędzi (prawa krawędź ~66 px),
+ * ani panelu. Na wąskiej tablicy dosuwa się do prawej krawędzi (okno w-64 = 256 + 16 marginesu),
+ * ale nigdy bliżej niż 78 px od lewej (szyna + 12).
+ */
+const FUNCTION_PANEL_LEFT = 'clamp(78px, calc(100% - 272px), 306px)';
+
 /** Hak dla testów e2e (Playwright) - tylko przy NEXT_PUBLIC_E2E=1. */
 declare global {
   interface Window {
@@ -101,13 +108,6 @@ export interface BoardUser {
   name: string;
 }
 
-/**
- * Slot na dodatkowy przycisk obok f(x) (np. "Rozmowa"). Renderowany także dla viewera.
- * `top-right` - prawy górny róg na komputerze; `mobile` - pływający przycisk nad stopką
- * na telefonie (tam zwykle sama ikona). board-engine nie zna feature'a, który go podaje.
- */
-export type TopRightExtra = (placement: 'top-right' | 'mobile') => ReactNode;
-
 export interface ExcalidrawBoardProps {
   /** Dokument tablicy; transport (Hocuspocus, IndexedDB) podpina wywołujący. */
   doc: Y.Doc;
@@ -118,7 +118,6 @@ export interface ExcalidrawBoardProps {
   viewMode?: boolean;
   /** Siatka na płótnie (ustawienie tablicy `grid_visible`). */
   gridVisible?: boolean;
-  topRightExtra?: TopRightExtra;
   /** Id tablicy na serwerze - obrazy idą do Storage. null (demo, gość) = dataURL w Y.Doc. */
   storageBoardId?: string | null;
   /** API Excalidraw dla paneli wstawiających elementy (null po odmontowaniu). */
@@ -126,6 +125,9 @@ export interface ExcalidrawBoardProps {
   /** Własne elementy osadzone (notatki) - przekazywane wprost do Excalidraw. */
   validateEmbeddable?: ExcalidrawProps['validateEmbeddable'];
   renderEmbeddable?: ExcalidrawProps['renderEmbeddable'];
+  /** Stan otwarcia panelu wykresu funkcji (z własnego pionowego toolbara). */
+  isFunctionPanelOpen?: boolean;
+  onFunctionPanelClose?: () => void;
   /** Stan początkowy z Y.Doc jest w scenie (dalsze zmiany zdalne dochodzą na bieżąco). */
   onSceneSynced?: () => void;
 }
@@ -136,11 +138,12 @@ export function ExcalidrawBoard({
   user,
   viewMode = false,
   gridVisible = true,
-  topRightExtra,
   storageBoardId = null,
   onApiReady,
   validateEmbeddable,
   renderEmbeddable,
+  isFunctionPanelOpen = false,
+  onFunctionPanelClose,
   onSceneSynced,
 }: ExcalidrawBoardProps) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
@@ -372,25 +375,6 @@ export function ExcalidrawBoard({
     [api]
   );
 
-  // Na telefonie prawy górny róg należy do paska narzędzi Excalidraw - f(x) i slot jako pływające
-  // przyciski nad stopką (widoczność przełącza CSS w excalidraw-theme.css).
-  const renderTopRightUI = useCallback(
-    (isMobile: boolean) =>
-      isMobile || (viewMode && !topRightExtra) ? null : (
-        <>
-          {topRightExtra?.('top-right')}
-          {!viewMode && (
-            <FunctionPanel
-              editingSpec={editingSpec}
-              onAdd={addFunction}
-              onUpdate={updateFunction}
-            />
-          )}
-        </>
-      ),
-    [viewMode, topRightExtra, editingSpec, addFunction, updateFunction]
-  );
-
   return (
     <div
       className="easylesson-board"
@@ -402,7 +386,6 @@ export function ExcalidrawBoard({
         initialData={initialData}
         onChange={handleChange}
         onPointerUpdate={handlePointerUpdate}
-        renderTopRightUI={renderTopRightUI}
         viewModeEnabled={viewMode}
         gridModeEnabled={gridVisible}
         UIOptions={UI_OPTIONS}
@@ -411,17 +394,26 @@ export function ExcalidrawBoard({
         validateEmbeddable={validateEmbeddable}
         renderEmbeddable={renderEmbeddable}
       />
-      {(!viewMode || topRightExtra) && (
-        <div className="easylesson-fx-mobile">
-          {topRightExtra?.('mobile')}
-          {!viewMode && (
-            <FunctionPanel
-              editingSpec={editingSpec}
-              onAdd={addFunction}
-              onUpdate={updateFunction}
-              placement="up-left"
-            />
-          )}
+      {isFunctionPanelOpen && !viewMode && (
+        <div
+          className="absolute top-1/2 -translate-y-1/2 z-50 pointer-events-auto"
+          style={{ left: FUNCTION_PANEL_LEFT }}
+          data-testid="function-panel-container"
+        >
+          <FunctionPanel
+            editingSpec={editingSpec}
+            onAdd={(spec) => {
+              addFunction(spec);
+              onFunctionPanelClose?.();
+            }}
+            onUpdate={(spec) => {
+              updateFunction(spec);
+              onFunctionPanelClose?.();
+            }}
+            placement="floating"
+            isOpen={true}
+            onClose={onFunctionPanelClose}
+          />
         </div>
       )}
     </div>

@@ -3,59 +3,160 @@
  *
  * Excalidraw nie pozwala podmienić swoich komponentów UI - skórujemy go przez
  * zmienne CSS na `.excalidraw` (decyzja Patryka z 01.10.2026, ADR #75).
- * Wartości domyślne Excalidraw: node_modules/@excalidraw/excalidraw/dist/prod/index.css.
- * Tylko jasny motyw (tablica EasyLesson nie ma trybu ciemnego).
+ * Wartości domyślne Excalidraw: node_modules/@excalidraw/excalidraw/dist/prod/index.css
+ * (jasny motyw na `.excalidraw`, ciemny na `.excalidraw.theme--dark`).
+ * Tablica EasyLesson ma tylko jasny motyw (UIOptions.toggleTheme: false), więc kolory
+ * nadpisujemy tylko dla `:not(.theme--dark)` - ciemny motyw zostaje nietknięty.
  */
 
-.easylesson-board .excalidraw {
-  /* Akcent: zielony z przycisków EasyLesson (Tailwind green-600 i pochodne) */
-  --color-primary: #16a34a;
-  --color-primary-darker: #15803d;
-  --color-primary-darkest: #166534;
-  --color-primary-hover: #15803d;
-  --color-primary-light: #dcfce7;
-  --color-primary-light-darker: #bbf7d0;
-  --color-brand-hover: #15803d;
-  --color-brand-active: #166534;
-  --color-surface-primary-container: #dcfce7;
-  --color-on-primary-container: #14532d;
-  /* Zaznaczenie: niebieski jak na starej tablicy (Tailwind blue-500) */
+/*
+ * Jeden akcent dla całej tablicy: niebieski jak stara tablica (decyzja Patryka 10.12.2026).
+ * Tailwind blue-600 i pochodne - ten sam kolor co aktywne narzędzie w pionowym pasku.
+ * `.excalidraw-modal-container` to portal dialogów Excalidraw w <body> (poza `.easylesson-board`),
+ * tworzony tylko przez instancję Excalidraw tablicy.
+ */
+.easylesson-board .excalidraw:not(.theme--dark),
+.excalidraw.excalidraw-modal-container:not(.theme--dark) {
+  --color-primary: #2563eb;
+  --color-primary-darker: #1d4ed8;
+  --color-primary-darkest: #1e40af;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-light: #dbeafe;
+  --color-primary-light-darker: #bfdbfe;
+  --color-brand-hover: #1d4ed8;
+  --color-brand-active: #1e40af;
+  --color-surface-primary-container: #dbeafe;
+  --color-on-primary-container: #1e3a8a;
+  /* Obrys zaznaczenia (rysowany na canvasie; Excalidraw czyta tę zmienną z kontenera
+     przy każdym renderze) - blue-500 jak zaznaczenie na starej tablicy */
   --color-selection: #3b82f6;
 }
 
-/*
- * Lewy górny róg zajmuje nagłówek EasyLesson (BoardHeaderFrame: 56 px + odstęp od góry),
- * więc menu Excalidraw (hamburger z eksportem obrazu, pomocą, tłem płótna) schodzi pod niego.
- */
-.easylesson-board .excalidraw:not(.excalidraw--mobile) .App-menu_top > *:first-child {
-  margin-top: 72px;
+/* Wyspy (panel właściwości, menu kontekstowe, popupy) w tokenach paneli EasyLesson */
+.easylesson-board .excalidraw:not(.theme--dark) {
+  --island-bg-color: rgba(255, 255, 255, 0.95);
+  --shadow-island: 0 4px 12px rgba(0, 0, 0, 0.08);
 }
 
-/* Telefon: pasek narzędzi Excalidraw jest na górze na całą szerokość - pod nasz przycisk sidebara. */
-.easylesson-board .excalidraw.excalidraw--mobile .App-top-bar {
-  margin-top: calc(64px + env(safe-area-inset-top, 0px));
+/* Font aplikacji (Geist z <body>) zamiast Assistant: `inherit` w zmiennej daje wartość
+   nieważną, więc `font-family: var(--ui-font)` dziedziczy font rodzica */
+.easylesson-board .excalidraw,
+.excalidraw.excalidraw-modal-container {
+  --ui-font: inherit;
 }
 
 /*
- * f(x) i slot `topRightExtra` (np. "Rozmowa") na telefonie: pływające przyciski nad stopką
- * Excalidraw, jeden nad drugim (na desktopie są w prawym górnym rogu).
+ * Ukryj natywny górny toolbar Excalidraw oraz podpowiedź "Aby przesunąć płótno...".
+ * Własny pionowy pasek narzędzi przejmuje pełną kontrolę nad narzędziami.
  */
-.easylesson-fx-mobile {
-  display: none;
+.easylesson-board .App-toolbar,
+.easylesson-board .App-toolbar-content,
+.easylesson-board .App-top-bar,
+.easylesson-board .HintViewer,
+.easylesson-board .App-menu_top .shapes-section,
+.easylesson-board .App-menu_top .layer-ui__wrapper__top-right,
+.easylesson-board .App-menu_top__left > :not(.selected-shape-actions) {
+  display: none !important;
+}
+
+/*
+ * Properties panel (kolor, grubość, przezroczystość, warstwy) - jedyna widoczna część
+ * `.App-menu_top`. Pozycja względem FixedSideContainer (ten ma już 16px od krawędzi
+ * tablicy): na prawo od pionowego paska narzędzi (16 + 46 + 12 px), pod kartą
+ * nagłówka (16 + 56 + 12 px). Absolute, nie fixed - przesuwa się razem z tablicą,
+ * gdy panel tablic jest wysunięty.
+ */
+.easylesson-board .App-menu_top {
+  pointer-events: none;
+}
+
+.easylesson-board .App-menu_top .selected-shape-actions {
   position: absolute;
-  right: 12px;
-  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-  z-index: 5;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
+  top: 68px;
+  left: 58px;
+  pointer-events: auto;
 }
-.easylesson-board:has(.excalidraw--mobile) .easylesson-fx-mobile {
-  display: flex;
+
+/* Wyspa panelu właściwości (desktop i tryb mobile) - ramka i rozmycie jak pionowy pasek narzędzi */
+.easylesson-board .App-menu_top .selected-shape-actions > .Island,
+.easylesson-board .excalidraw--mobile .App-bottom-bar > .Island {
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  backdrop-filter: blur(24px);
+}
+
+/* Panel schowany przyciskiem „Schowaj” (properties-panel-toggle.tsx) */
+.easylesson-board[data-props-hidden] .App-menu_top .App-menu__left {
+  display: none;
+}
+
+/*
+ * Tryb „mobile” Excalidraw (edytor < 730 px, np. wysunięty panel tablic na laptopie):
+ * panel właściwości siedzi w dolnym pasku `.App-bottom-bar`. Natywny pasek narzędzi w nim jest
+ * ukryty (.App-toolbar wyżej), więc zostaje sam panel - stawiamy go w tym samym miejscu co na
+ * desktopie (84 / 74 px od rogu tablicy, jak w properties-panel-toggle.tsx).
+ */
+.easylesson-board .excalidraw--mobile .App-bottom-bar {
+  inset: 84px auto auto 74px;
+  padding: 0;
+  display: block;
+}
+
+.easylesson-board .excalidraw--mobile .App-bottom-bar > .Island {
+  width: 220px;
+  min-width: 0;
+  max-height: calc(100vh - 180px);
+}
+
+.easylesson-board .excalidraw--mobile .App-bottom-bar > .Island:not(:has(.App-mobile-menu)) {
+  display: none;
+}
+
+.easylesson-board .excalidraw--mobile .App-mobile-menu {
+  margin-bottom: 0;
+}
+
+/*
+ * Natywne kontrolki stopki Excalidraw (zoom, cofnij/ponów) - zastąpione naszą szyną i zoomem.
+ * Zostają w DOM (szyna klika ukryte „Cofnij”/„Przywróć”, programowy click() działa też przy
+ * display:none), ale display:none zamiast przesunięcia poza widok: Excalidraw daje przyciskom
+ * `visibility: visible`, więc dawne `visibility: hidden` na rodzicu ich nie chowało - Tab
+ * łapał fokus na przycisku zoomu 9999 px niżej i przeglądarka przewijała całe płótno.
+ */
+.easylesson-board .layer-ui__wrapper__footer-left,
+.easylesson-board .layer-ui__wrapper__footer-right {
+  display: none !important;
+}
+
+/* Kontener płótna nigdy się nie przewija (fokus na czymś poza widokiem nie przesunie tablicy) */
+.easylesson-board .excalidraw {
+  overflow: clip;
+}
+
+/*
+ * „Przewiń do zawartości” - pigułka na dole na środku tablicy (Excalidraw: 30 px, w trybie
+ * mobile 80 px nad dolnym paskiem, który u nas stoi na górze).
+ */
+.easylesson-board .excalidraw .scroll-back-to-content {
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  border-radius: 9999px;
+  border-color: #e5e7eb;
+  box-shadow: var(--shadow-island);
+  font-size: 14px;
+}
+
+.easylesson-board .excalidraw .scroll-back-to-content:active {
+  border-color: var(--color-primary);
 }
 
 /* Notatka (elements/note.tsx) to embeddable z wewnętrznym linkiem `easylesson:note` -
    dymek linku Excalidraw (podgląd + edycja adresu) nie ma tu sensu, a zmiana adresu zepsułaby notatkę. */
 .easylesson-board .excalidraw-hyperlinkContainer:has(a[href^='easylesson:']) {
   display: none;
+}
+
+/* Ukryj wskaźnik deweloperski Next.js (czarny badge 'N') oraz TanStack Query Devtools */
+nextjs-portal,
+.tsqd-parent-container {
+  display: none !important;
 }
