@@ -57,6 +57,10 @@ import {
 
 type RailMenu = 'shapes' | 'more';
 
+// Scrollable list with a hidden scrollbar (globals .no-scrollbar forces overflow: hidden)
+const RAIL_SCROLL =
+  'overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
+
 interface ExcalidrawVerticalToolbarProps {
   api: ExcalidrawImperativeAPI | null;
   readOnly?: boolean;
@@ -205,7 +209,7 @@ export function ExcalidrawVerticalToolbar({
         ref={scrollRef}
         className={`flex min-h-0 flex-col items-center ${
           isCompactHeight ? 'p-1.5 gap-1' : 'p-2 gap-1.5'
-        } ${needsScroll ? 'overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar' : ''}`}
+        } ${needsScroll ? RAIL_SCROLL : ''}`}
         data-testid="vertical-toolbar-scroll"
       >
         {/* 1. Kursor (Selection) */}

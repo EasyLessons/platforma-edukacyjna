@@ -194,7 +194,10 @@ describe('ExcalidrawVerticalToolbar', () => {
 
     expect(rail().style.top).toContain('132px');
     expect(rail().style.transform).toBe('');
-    expect(screen.getByTestId('vertical-toolbar-scroll').className).toContain('overflow-y-auto');
+    const scroller = screen.getByTestId('vertical-toolbar-scroll');
+    expect(scroller.className).toContain('overflow-y-auto');
+    // globals .no-scrollbar has overflow: hidden !important and would block scrolling
+    expect(scroller.className).not.toContain('no-scrollbar');
   });
 
   it('podgląd (readOnly): bez narzędzi edycji i bez cofnij/ponów', () => {
