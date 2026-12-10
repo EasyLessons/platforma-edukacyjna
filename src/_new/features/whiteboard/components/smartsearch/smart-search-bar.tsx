@@ -47,7 +47,26 @@ interface SmartSearchBarProps {
   defaultOpen?: boolean;
   /** Wyszukiwarka zamknęła się sama (Escape, klik obok, wybór wyniku). */
   onClose?: () => void;
+  /**
+   * Wymiary liczone od kontenera (kolumna nagłówka board-engine), a nie od okna.
+   * Bez tego propsa zachowanie jak dotąd (stary silnik: progi szerokości okna).
+   */
+  fit?: SmartSearchFit;
 }
+
+export interface SmartSearchFit {
+  /** Szerokość kontenera w px; poniżej FIT_COMPACT_BELOW zamknięta wyszukiwarka jest kółkiem. */
+  width: number;
+  /** Średnica kółka w px (domyślnie 56). */
+  compactSize?: number;
+  /** Szerokość otwartego pola w trybie kółka (CSS, np. '520px' albo '100%'). */
+  expandedWidth?: string;
+}
+
+// Container-width thresholds (fit mode)
+export const FIT_COMPACT_BELOW = 200;
+const FIT_BROWSE_MIN = 280;
+const FIT_BROWSE_LABEL_MIN = 380;
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   BookOpen,
@@ -67,6 +86,7 @@ export function SmartSearchBar({
   browseButtonPlacement = 'inside',
   defaultOpen = false,
   onClose,
+  fit,
 }: SmartSearchBarProps) {
   // 🔒 Viewer nie ma dostępu do wyszukiwarki
   if (userRole === 'viewer') {
@@ -88,7 +108,22 @@ export function SmartSearchBar({
   const resultsContainerRef = useRef<HTMLDivElement>(null);
   const selectedItemRef = useRef<HTMLLIElement>(null);
   const metrics = useWhiteboardUiMetrics();
-  const { windowWidth, isMobile, showFullHeader, isCompactHeader, smartSearch } = metrics;
+  const { windowWidth, showFullHeader, isCompactHeader, smartSearch } = metrics;
+
+  // Fit mode: sizes from the container; otherwise from the window (legacy engine)
+  const isMobile = fit ? fit.width < FIT_COMPACT_BELOW : metrics.isMobile;
+  const circleSize = fit?.compactSize ?? smartSearch.collapsedWidth;
+  const showBrowse = fit ? fit.width >= FIT_BROWSE_MIN : windowWidth > 822;
+  const showBrowseLabel = fit ? fit.width >= FIT_BROWSE_LABEL_MIN : windowWidth > 884;
+  const showBrowseOpen = fit ? true : windowWidth > 822;
+  const windowMobile = !fit && isMobile;
+  const rootWidth = !fit
+    ? undefined
+    : !isMobile
+      ? '100%'
+      : isOpen
+        ? (fit.expandedWidth ?? '100%')
+        : `${circleSize}px`;
 
   // Ctrl+K skrót klawiszowy
   useEffect(() => {
@@ -479,20 +514,20 @@ export function SmartSearchBar({
         }
       `}</style>
 
-      <div ref={containerRef} className="relative">
+      <div ref={containerRef} className="relative" style={{ width: rootWidth }}>
         {/* Search Button / Input */}
         {!isOpen ? (
           <>
             <div
               className={`flex items-center gap-2 ${showFullHeader ? 'mx-auto' : ''}`}
-              style={{ width: isMobile ? `${smartSearch.collapsedWidth}px` : '100%' }}
+              style={{ width: isMobile ? `${circleSize}px` : '100%' }}
             >
               <div
                 className="flex items-center backdrop-blur-xl bg-white/85 rounded-full border border-gray-200/80 shadow-sm hover:shadow-md transition-shadow relative z-10"
                 style={{
-                  width: isMobile ? `${smartSearch.collapsedWidth}px` : '100%',
-                  maxWidth: isMobile ? `${smartSearch.collapsedWidth}px` : '1000px',
-                  height: '56px',
+                  width: isMobile ? `${circleSize}px` : '100%',
+                  maxWidth: isMobile ? `${circleSize}px` : '1000px',
+                  height: fit && isMobile ? `${circleSize}px` : '56px',
                 }}
               >
                 {/* Lewa strona - fake input (przycisk otwierający wyszukiwarkę) */}
@@ -504,26 +539,30 @@ export function SmartSearchBar({
                   className="flex flex-1 items-center gap-3 h-full px-5 hover:bg-gray-50/50 rounded-l-full transition-colors outline-none border-none group"
                   style={{
                     justifyContent: isMobile ? 'center' : 'flex-start',
+                    padding: fit && isMobile ? 0 : undefined,
                   }}
                   title="Szukaj wzorów (Ctrl+K)"
+                  aria-label="Szukaj wzorów (Ctrl+K)"
                 >
-                  <Search className="w-5 h-5 text-gray-400 group-hover:text-blue-500 transition-colors" />
+                  <Search className="w-5 h-5 shrink-0 text-gray-400 group-hover:text-blue-500 transition-colors" />
 
                   {!isMobile && (
                     <>
-                      <span className="text-base text-gray-500 flex-1 text-left select-none">
+                      <span className="min-w-0 truncate text-base text-gray-500 flex-1 text-left select-none">
                         Szukaj wzorów matematycznych...
                       </span>
 
                       {/* Ctrl+K badge */}
-                      <kbd className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-gray-400 bg-gray-100 rounded-md border border-gray-200/50 mr-1 select-none">
-                        Ctrl+K
-                      </kbd>
+                      {(!fit || fit.width >= FIT_BROWSE_LABEL_MIN) && (
+                        <kbd className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-gray-400 bg-gray-100 rounded-md border border-gray-200/50 mr-1 select-none">
+                          Ctrl+K
+                        </kbd>
+                      )}
                     </>
                   )}
                 </button>
 
-                {!isMobile && windowWidth > 822 && (
+                {!isMobile && showBrowse && (
                   <>
                     {/* Pionowy Separator */}
                     <div className="w-px h-6 bg-gray-200 mx-1 shrink-0" />
@@ -536,11 +575,11 @@ export function SmartSearchBar({
                           openCardsBrowse();
                         }}
                         className={`cursor-pointer font-semibold hover-shine flex items-center justify-center h-10 mx-1.5 rounded-full bg-gray-200 hover:bg-gray-300 text-gray-700 transition-all duration-300 ease-in-out shrink-0 group ${
-                          windowWidth > 884 ? 'gap-2 px-4' : 'w-10 px-0'
+                          showBrowseLabel ? 'gap-2 px-4' : 'w-10 px-0'
                         }`}
                       >
                         <Library className="w-4 h-4 shrink-0" />
-                        {windowWidth > 884 && (
+                        {showBrowseLabel && (
                           <span className="hidden sm:inline-block text-[13px]">Wzory</span>
                         )}
                       </button>
@@ -555,28 +594,35 @@ export function SmartSearchBar({
             className={`flex items-center backdrop-blur-xl bg-white/95 rounded-full border border-blue-400/50 shadow-md ${showFullHeader ? 'mx-auto' : ''}`}
             style={{
               height: '56px',
-              width: isMobile ? smartSearch.mobileExpandedWidth : '100%',
-              maxWidth: isMobile
-                ? '100%'
-                : isCompactHeader
-                  ? '100%'
-                  : windowWidth <= 1580
-                    ? '500px'
-                    : windowWidth <= 1620
-                      ? '550px'
-                      : windowWidth <= 1800
-                        ? '620px'
-                        : '1000px',
-              position: 'relative',
-              animation: smartSearch.disableExpandAnimation
+              width: windowMobile ? smartSearch.mobileExpandedWidth : '100%',
+              maxWidth: fit
                 ? 'none'
-                : isClosing
-                  ? isMobile
-                    ? 'shrinkSearchMobile 0.3s ease-out forwards'
-                    : 'shrinkSearch 0.3s ease-out forwards'
-                  : isMobile
-                    ? 'expandSearchMobile 0.3s ease-out forwards'
-                    : 'expandSearch 0.3s ease-out forwards',
+                : isMobile
+                  ? '100%'
+                  : isCompactHeader
+                    ? '100%'
+                    : windowWidth <= 1580
+                      ? '500px'
+                      : windowWidth <= 1620
+                        ? '550px'
+                        : windowWidth <= 1800
+                          ? '620px'
+                          : '1000px',
+              position: 'relative',
+              // fit: no fixed 500->700 px width animation - the container decides the width
+              animation: fit
+                ? isClosing
+                  ? 'slideOut 0.3s ease-out forwards'
+                  : 'slideIn 0.2s ease-out'
+                : smartSearch.disableExpandAnimation
+                  ? 'none'
+                  : isClosing
+                    ? isMobile
+                      ? 'shrinkSearchMobile 0.3s ease-out forwards'
+                      : 'shrinkSearch 0.3s ease-out forwards'
+                    : isMobile
+                      ? 'expandSearchMobile 0.3s ease-out forwards'
+                      : 'expandSearch 0.3s ease-out forwards',
             }}
           >
             {/* Input (Lewa Strona) */}
@@ -595,10 +641,10 @@ export function SmartSearchBar({
             </div>
 
             {/* Pionowy Separator */}
-            {windowWidth > 822 && <div className="w-px h-6 bg-gray-200 mx-1 shrink-0" />}
+            {showBrowseOpen && <div className="w-px h-6 bg-gray-200 mx-1 shrink-0" />}
 
             {/* Przycisk Kart Wzorów (W stylu secondary button - mała, okrągła ikona w aktywnym / mniejszym ekranie) */}
-            {windowWidth > 822 && (
+            {showBrowseOpen && (
               <Tooltip
                 content="Karty Wzorów CKE"
                 position="bottom"
@@ -642,11 +688,13 @@ export function SmartSearchBar({
             className="absolute top-full left-0 right-0 mt-3 backdrop-blur-xl bg-white/80 rounded-3xl border border-gray-200/50 shadow-lg max-h-[500px] z-[60] results-scroll overflow-y-auto overscroll-contain"
             style={{
               animation: 'slideIn 0.3s ease-out',
-              width: isMobile ? smartSearch.mobileExpandedWidth : 'auto',
-              maxWidth: isMobile ? '100%' : 'none',
-              left: isMobile ? '50%' : '0',
-              right: isMobile ? 'auto' : '0',
-              transform: isMobile ? 'translateX(-50%)' : 'none',
+              width: windowMobile ? smartSearch.mobileExpandedWidth : 'auto',
+              maxWidth: windowMobile ? '100%' : 'none',
+              // fit: never below the bottom edge of a short screen
+              maxHeight: fit ? 'min(500px, calc(100dvh - 160px))' : undefined,
+              left: windowMobile ? '50%' : '0',
+              right: windowMobile ? 'auto' : '0',
+              transform: windowMobile ? 'translateX(-50%)' : 'none',
             }}
           >
             {isLoading ? (
