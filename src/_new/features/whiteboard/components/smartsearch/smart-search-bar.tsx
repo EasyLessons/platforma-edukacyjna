@@ -52,6 +52,11 @@ interface SmartSearchBarProps {
    * Bez tego propsa zachowanie jak dotąd (stary silnik: progi szerokości okna).
    */
   fit?: SmartSearchFit;
+  /**
+   * Ctrl+K: zwróć false, żeby oddać skrót komuś innemu (np. edytor linku Excalidraw).
+   * Bez tego propsa skrót zawsze otwiera wyszukiwarkę.
+   */
+  shouldHandleShortcut?: (event: KeyboardEvent) => boolean;
 }
 
 export interface SmartSearchFit {
@@ -87,6 +92,7 @@ export function SmartSearchBar({
   defaultOpen = false,
   onClose,
   fit,
+  shouldHandleShortcut,
 }: SmartSearchBarProps) {
   // 🔒 Viewer nie ma dostępu do wyszukiwarki
   if (userRole === 'viewer') {
@@ -125,10 +131,13 @@ export function SmartSearchBar({
         ? (fit.expandedWidth ?? '100%')
         : `${circleSize}px`;
 
-  // Ctrl+K skrót klawiszowy
+  // Ctrl+K skrót klawiszowy (filtr z ref, żeby nie podpinać listenera od nowa)
+  const shouldHandleShortcutRef = useRef(shouldHandleShortcut);
+  shouldHandleShortcutRef.current = shouldHandleShortcut;
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        if (shouldHandleShortcutRef.current && !shouldHandleShortcutRef.current(e)) return;
         e.preventDefault();
         setIsOpen(true);
         setTimeout(() => inputRef.current?.focus(), 50);
@@ -514,7 +523,12 @@ export function SmartSearchBar({
         }
       `}</style>
 
-      <div ref={containerRef} className="relative" style={{ width: rootWidth }}>
+      {/* fit: no flex-shrink, otherwise the slot (flex) squeezes the opened field to min-content */}
+      <div
+        ref={containerRef}
+        className="relative"
+        style={{ width: rootWidth, flexShrink: fit ? 0 : undefined }}
+      >
         {/* Search Button / Input */}
         {!isOpen ? (
           <>

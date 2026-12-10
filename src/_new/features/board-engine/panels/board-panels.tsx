@@ -37,6 +37,7 @@ import {
   useWhiteboardUiMetrics,
   safeInset,
 } from '@/_new/features/whiteboard/hooks/use-whiteboard-ui-metrics';
+import { useDailyCall } from '@/_new/features/voice-call';
 import { createLogger } from '@/_new/lib/logger';
 import { insertResources } from './insert-resources';
 import { insertNote } from '../elements/note';
@@ -145,6 +146,40 @@ function useContainerSize(ref: RefObject<HTMLElement | null>) {
 
 const noSlot = () => null;
 
+/**
+ * Ctrl+K przy jednym zaznaczonym elemencie należy do edytora linku Excalidraw (akcja `hyperlink`).
+ * Excalidraw robi stopPropagation na `document` (tam React podpina zdarzenia w Next App Router),
+ * co nie zatrzymuje listenera wyszukiwarki na tym samym węźle - dlatego oddajemy skrót sami.
+ */
+export function isExcalidrawLinkShortcut(
+  event: KeyboardEvent,
+  api: ExcalidrawImperativeAPI | null
+): boolean {
+  const target = event.target;
+  if (!api || !(target instanceof Element) || !target.closest('.excalidraw')) return false;
+  // Excalidraw ignores shortcuts typed into its own inputs (text editing, link field)
+  if (target.closest('input, textarea, [contenteditable="true"]')) return false;
+  const { selectedElementIds } = api.getAppState();
+  const selected = api
+    .getSceneElements()
+    .filter((el) => selectedElementIds[el.id] && !(el.type === 'text' && el.containerId));
+  return selected.length === 1;
+}
+
+// Daily call panel (voice-call/components/call-panel.tsx): docked right-4 top-[84px], 360 px wide,
+// from 640 px viewport (below that it is a bottom sheet)
+const CALL_PANEL_DOCK_MIN_VIEWPORT = 640;
+const CALL_PANEL_WIDTH = 360;
+const NOTICE_EDGE = 16;
+const NOTICE_GAP = 12;
+
+/** Odstęp komunikatu od prawej krawędzi: przy rozmowie na komputerze - na lewo od okna rozmowy. */
+export function noticeRightOffset(opts: { callActive: boolean; windowWidth: number }): number {
+  return opts.callActive && opts.windowWidth >= CALL_PANEL_DOCK_MIN_VIEWPORT
+    ? NOTICE_EDGE + CALL_PANEL_WIDTH + NOTICE_GAP
+    : NOTICE_EDGE;
+}
+
 interface PanelLayerProps {
   panels: BoardPanelsState;
   available: readonly BoardPanelId[];
@@ -166,6 +201,11 @@ export function PanelLayer({
   const layerRef = useRef<HTMLDivElement>(null);
   const { width, height } = useContainerSize(layerRef);
   const metrics = useWhiteboardUiMetrics();
+  const call = useDailyCall();
+  const noticeRight = noticeRightOffset({
+    callActive: call?.status === 'active',
+    windowWidth: metrics.windowWidth,
+  });
   const searchSlot = useSyncExternalStore(
     panels.searchSlot.subscribe,
     panels.searchSlot.get,
@@ -239,6 +279,7 @@ export function PanelLayer({
               fit={searchSlot.fit}
               onFormulaSelect={(formula) => void addFormulas([formula])}
               onCardSelect={setActiveCard}
+              shouldHandleShortcut={(event) => !isExcalidrawLinkShortcut(event, apiRef.current)}
             />
           </div>,
           searchSlot.element
@@ -281,15 +322,17 @@ export function PanelLayer({
       )}
 
       {/* Komunikat pod prawą kartą nagłówka: pas na dole środka zostaje dla banerów statusu
-          i przycisku powrotu; z-[110] - widoczny także nad kartą wzorów CKE (z-[100]) */}
+          i przycisku powrotu; z-[110] - widoczny także nad kartą wzorów CKE (z-[100]).
+          Przy rozmowie (okno Daily w tym samym rogu, z-[1100]) przesuwa się na lewo od niej. */}
       {notice && (
         <div
           role="status"
           data-testid="panel-notice"
-          className="absolute z-[110] max-w-[min(360px,calc(100%-32px))] truncate rounded-lg bg-gray-900/85 px-4 py-2 text-sm text-white shadow"
+          className="absolute z-[110] truncate rounded-lg bg-gray-900/85 px-4 py-2 text-sm text-white shadow"
           style={{
             top: safeInset(metrics.isPhoneLayout ? 72 : 84, 'top'),
-            right: safeInset(16, 'right'),
+            right: safeInset(noticeRight, 'right'),
+            maxWidth: `min(360px, calc(100% - ${noticeRight + NOTICE_EDGE}px))`,
           }}
         >
           {notice}

@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { useEffect, useState } from 'react';
+import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import {
   PanelLayer,
   availablePanels,
+  isExcalidrawLinkShortcut,
+  noticeRightOffset,
   useBoardPanels,
   type BoardPanelId,
   type BoardPanelsState,
@@ -78,18 +81,30 @@ const NARROW: SmartSearchFit = { width: 150, compactSize: 56, expandedWidth: '52
 function Harness({
   available = ['calculator'],
   fit,
+  api = null,
 }: {
   available?: BoardPanelId[];
   fit?: SmartSearchFit;
+  api?: ExcalidrawImperativeAPI | null;
 }) {
   const panels = useBoardPanels();
   return (
     <>
       {fit && <TestSearchSlot panels={panels} fit={fit} />}
       <TestToggles panels={panels} available={available} />
-      <PanelLayer panels={panels} available={available} api={null} />
+      <PanelLayer panels={panels} available={available} api={api} />
     </>
   );
+}
+
+/** Minimal API stub: scene elements and the selection. */
+function fakeApi(selected: string[], elements = selected): ExcalidrawImperativeAPI {
+  return {
+    getAppState: () => ({
+      selectedElementIds: Object.fromEntries(selected.map((id) => [id, true])),
+    }),
+    getSceneElements: () => elements.map((id) => ({ id, type: 'rectangle', containerId: null })),
+  } as unknown as ExcalidrawImperativeAPI;
 }
 
 describe('availablePanels', () => {
@@ -129,6 +144,78 @@ describe('wyszukiwarka wzorów (slot nagłówka)', () => {
     expect(root.style.width).toBe('520px');
   });
 
+  it('wąska kolumna: otwarte pole się nie kurczy (flex-shrink: 0 w slocie flex)', () => {
+    render(<Harness available={['search', 'calculator']} fit={NARROW} />);
+    const search = screen.getByTestId('panel-search');
+    const root = search.querySelector(':scope > div') as HTMLElement;
+    fireEvent.click(within(search).getByRole('button', { name: 'Szukaj wzorów (Ctrl+K)' }));
+    expect(root.style.width).toBe('520px');
+    expect(root.style.flexShrink).toBe('0');
+  });
+
+  describe('Ctrl+K a edytor linku Excalidraw', () => {
+    // Next App Router podpina zdarzenia Reacta na `document`: onKeyDown Excalidraw to listener
+    // na tym samym węźle co skrót wyszukiwarki, więc jego stopPropagation jej nie zatrzyma.
+    const excalidrawOnDocument = (e: KeyboardEvent) => {
+      if ((e.target as Element).closest?.('.excalidraw')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    beforeEach(() => document.addEventListener('keydown', excalidrawOnDocument));
+    afterEach(() => document.removeEventListener('keydown', excalidrawOnDocument));
+
+    function renderWithCanvas(api: ExcalidrawImperativeAPI) {
+      render(
+        <>
+          <div className="excalidraw">
+            <div tabIndex={0} data-testid="canvas" />
+          </div>
+          <Harness available={['search', 'calculator']} fit={WIDE} api={api} />
+        </>
+      );
+      return screen.getByTestId('panel-search');
+    }
+
+    it('jeden zaznaczony element: skrót zostaje dla edytora linku, wyszukiwarka zamknięta', () => {
+      const search = renderWithCanvas(fakeApi(['a'], ['a', 'b']));
+      fireEvent.keyDown(screen.getByTestId('canvas'), { key: 'k', ctrlKey: true });
+      expect(search.querySelector('input')).toBeNull();
+      expect(screen.queryByRole('textbox')).toBeNull();
+    });
+
+    it('bez zaznaczenia na płótnie: Ctrl+K otwiera wyszukiwarkę', () => {
+      const search = renderWithCanvas(fakeApi([], ['a']));
+      fireEvent.keyDown(screen.getByTestId('canvas'), { key: 'k', ctrlKey: true });
+      expect(search.querySelector('input')).not.toBeNull();
+    });
+
+    it('fokus poza płótnem: Ctrl+K otwiera wyszukiwarkę mimo zaznaczenia', () => {
+      const search = renderWithCanvas(fakeApi(['a']));
+      fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+      expect(search.querySelector('input')).not.toBeNull();
+    });
+  });
+
+  it('isExcalidrawLinkShortcut: pola tekstowe Excalidraw i brak API nie blokują skrótu', () => {
+    const root = document.createElement('div');
+    root.className = 'excalidraw';
+    const canvas = document.createElement('div');
+    const textarea = document.createElement('textarea');
+    root.append(canvas, textarea);
+    document.body.append(root);
+    const press = (target: Element) => {
+      const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true });
+      Object.defineProperty(event, 'target', { value: target });
+      return event;
+    };
+    expect(isExcalidrawLinkShortcut(press(canvas), fakeApi(['a']))).toBe(true);
+    expect(isExcalidrawLinkShortcut(press(textarea), fakeApi(['a']))).toBe(false);
+    expect(isExcalidrawLinkShortcut(press(canvas), null)).toBe(false);
+    expect(isExcalidrawLinkShortcut(press(canvas), fakeApi(['a', 'b']))).toBe(false);
+    root.remove();
+  });
+
   it('bez slotu albo bez prawa do wzorów - nic się nie renderuje', () => {
     const { unmount } = render(<Harness available={['search', 'calculator']} />);
     expect(screen.queryByTestId('panel-search')).toBeNull();
@@ -136,6 +223,15 @@ describe('wyszukiwarka wzorów (slot nagłówka)', () => {
 
     render(<Harness available={['calculator']} fit={WIDE} />);
     expect(screen.queryByTestId('panel-search')).toBeNull();
+  });
+});
+
+describe('komunikat po wstawieniu', () => {
+  it('przy rozmowie na komputerze stoi na lewo od okna rozmowy (right-4, 360 px)', () => {
+    expect(noticeRightOffset({ callActive: false, windowWidth: 1400 })).toBe(16);
+    expect(noticeRightOffset({ callActive: true, windowWidth: 1400 })).toBe(16 + 360 + 12);
+    // poniżej 640 px okno rozmowy jest dolnym arkuszem - prawy górny róg wolny
+    expect(noticeRightOffset({ callActive: true, windowWidth: 600 })).toBe(16);
   });
 });
 
