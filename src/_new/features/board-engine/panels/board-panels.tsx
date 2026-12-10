@@ -3,22 +3,27 @@
 /**
  * Panele EasyLesson przy płótnie Excalidraw (etap B1, ADR silnika tablicy - "Decyzja 01.10.2026" pkt 4).
  *
- * Dwie części montowane w dwóch miejscach:
- *   - `PanelToggles` - przyciski w slocie `topRightExtra` Excalidraw (prawy górny róg na
- *     komputerze, pływające przyciski nad stopką na telefonie), więc nie zasłaniają paska narzędzi;
- *   - `PanelLayer` - okna paneli nad płótnem (warstwa `pointer-events: none`, klikalne są tylko panele).
+ * `PanelLayer` - warstwa nad płótnem (`pointer-events: none`, klikalne są tylko panele):
+ *   - wyszukiwarka wzorów (SmartSearch) - jedna, renderowana portalem w slot środkowej kolumny
+ *     nagłówka (`ExcalidrawHeader` rejestruje slot w `panels.searchSlot`); stan wyszukiwania,
+ *     wstawianie wzorów i karta CKE zostają tutaj;
+ *   - okna kalkulatora i Tutora AI, karta wzorów, komunikat po wstawieniu.
+ * Przyciski otwierające kalkulator i Tutora są w pasku narzędzi i w prawym dolnym rogu tablicy.
  * Stan otwarcia trzyma `useBoardPanels` u wspólnego rodzica (`excalidraw-whiteboard.tsx`).
  *
  * Panele reużywają komponentów starego silnika (`features/whiteboard`) - logika jest tam jedna.
  * Które panele są dostępne, decyduje rodzic (`availablePanels`: ustawienia tablicy + rola).
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ComponentType, RefObject } from 'react';
-import { Calculator, GraduationCap, Search } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import { CalculatorTool } from '@/_new/features/whiteboard/components/toolbar/calculator-tool';
-import { SmartSearchBar } from '@/_new/features/whiteboard/components/smartsearch/smart-search-bar';
+import {
+  SmartSearchBar,
+  type SmartSearchFit,
+} from '@/_new/features/whiteboard/components/smartsearch/smart-search-bar';
 import { CardViewer } from '@/_new/features/whiteboard/components/smartsearch/card-viewer';
 import {
   MathChatbot,
@@ -28,6 +33,10 @@ import type {
   CardResource,
   FormulaResource,
 } from '@/_new/features/whiteboard/components/smartsearch/types';
+import {
+  useWhiteboardUiMetrics,
+  safeInset,
+} from '@/_new/features/whiteboard/hooks/use-whiteboard-ui-metrics';
 import { createLogger } from '@/_new/lib/logger';
 import { insertResources } from './insert-resources';
 import { insertNote } from '../elements/note';
@@ -35,15 +44,6 @@ import { insertNote } from '../elements/note';
 const log = createLogger('board-engine/board-panels');
 
 export type BoardPanelId = 'calculator' | 'search' | 'chat';
-
-const PANEL_BUTTONS: Record<
-  BoardPanelId,
-  { label: string; icon: ComponentType<{ className?: string }> }
-> = {
-  search: { label: 'Wzory', icon: Search },
-  calculator: { label: 'Kalkulator', icon: Calculator },
-  chat: { label: 'Tutor AI', icon: GraduationCap },
-};
 
 /**
  * Panele dostępne na tablicy. Kalkulator - zawsze (nie zmienia tablicy, także viewer).
@@ -62,14 +62,48 @@ export function availablePanels(opts: {
   return panels;
 }
 
+/** Miejsce w nagłówku, do którego trafia wyszukiwarka, i jej wymiary liczone od tego miejsca. */
+export interface BoardSearchSlot {
+  element: HTMLElement;
+  fit: SmartSearchFit;
+}
+
+/**
+ * Mały store na slot wyszukiwarki: nagłówek zapisuje, `PanelLayer` subskrybuje.
+ * Zmiana rozmiaru kolumny odświeża tylko warstwę paneli, nie całą tablicę.
+ */
+export interface BoardSearchSlotStore {
+  get: () => BoardSearchSlot | null;
+  set: (slot: BoardSearchSlot | null) => void;
+  subscribe: (listener: () => void) => () => void;
+}
+
+function createSearchSlotStore(): BoardSearchSlotStore {
+  let value: BoardSearchSlot | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (slot) => {
+      value = slot;
+      listeners.forEach((listener) => listener());
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
 export interface BoardPanelsState {
   isOpen: (id: BoardPanelId) => boolean;
   toggle: (id: BoardPanelId) => void;
   close: (id: BoardPanelId) => void;
+  searchSlot: BoardSearchSlotStore;
 }
 
 export function useBoardPanels(): BoardPanelsState {
   const [open, setOpen] = useState<ReadonlySet<BoardPanelId>>(() => new Set());
+  const [searchSlot] = useState(createSearchSlotStore);
 
   const toggle = useCallback((id: BoardPanelId) => {
     setOpen((prev) => {
@@ -91,44 +125,7 @@ export function useBoardPanels(): BoardPanelsState {
 
   const isOpen = useCallback((id: BoardPanelId) => open.has(id), [open]);
 
-  return { isOpen, toggle, close };
-}
-
-interface PanelTogglesProps {
-  panels: BoardPanelsState;
-  available: readonly BoardPanelId[];
-  placement: 'top-right' | 'mobile';
-}
-
-export function PanelToggles({ panels, available, placement }: PanelTogglesProps) {
-  const compact = placement === 'mobile';
-  return (
-    <>
-      {available.map((id) => {
-        const { label, icon: Icon } = PANEL_BUTTONS[id];
-        const active = panels.isOpen(id);
-        return (
-          <button
-            key={id}
-            type="button"
-            onClick={() => panels.toggle(id)}
-            aria-pressed={active}
-            aria-label={label}
-            title={label}
-            data-testid={`panel-toggle-${id}`}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-sm font-medium shadow-sm ${
-              active
-                ? 'border-blue-300 bg-blue-50 text-blue-700'
-                : 'border-gray-300 bg-white text-gray-800 hover:bg-gray-50'
-            } ${compact ? 'h-10 w-10 justify-center px-0' : ''}`}
-          >
-            <Icon className="h-4 w-4" />
-            {!compact && <span>{label}</span>}
-          </button>
-        );
-      })}
-    </>
-  );
+  return { isOpen, toggle, close, searchSlot };
 }
 
 /** Rozmiar kontenera - panele przeciągalne pilnują, żeby nie wyjechać poza tablicę. */
@@ -145,6 +142,8 @@ function useContainerSize(ref: RefObject<HTMLElement | null>) {
   }, [ref]);
   return size;
 }
+
+const noSlot = () => null;
 
 interface PanelLayerProps {
   panels: BoardPanelsState;
@@ -166,6 +165,12 @@ export function PanelLayer({
 }: PanelLayerProps) {
   const layerRef = useRef<HTMLDivElement>(null);
   const { width, height } = useContainerSize(layerRef);
+  const metrics = useWhiteboardUiMetrics();
+  const searchSlot = useSyncExternalStore(
+    panels.searchSlot.subscribe,
+    panels.searchSlot.get,
+    noSlot
+  );
   const [activeCard, setActiveCard] = useState<CardResource | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Rozmowa z Tutorem przeżywa zamknięcie panelu (jak w starym silniku)
@@ -214,28 +219,30 @@ export function PanelLayer({
       });
   }, []);
 
-  // Wybór karty zamyka wyszukiwarkę - karta żyje tu, nie w panelu wyszukiwania.
+  // Wybór karty zamyka wyszukiwarkę - karta żyje tu, nie w wyszukiwarce.
   const canAddFormulas = available.includes('search');
 
   return (
+    // z-[46]: okna paneli (kalkulator, Tutor AI, karta CKE) nad nagłówkiem (z-[45]),
+    // szyną narzędzi i zoomem (z-40), także po przeciągnięciu w ich miejsce
     <div
       ref={layerRef}
-      className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+      className="pointer-events-none absolute inset-0 z-[46] overflow-hidden"
       data-testid="board-panel-layer"
     >
-      {shows('search') && (
-        <div
-          className="pointer-events-auto absolute left-1/2 top-16 w-[min(640px,calc(100%-24px))] -translate-x-1/2"
-          data-testid="panel-search"
-        >
-          <SmartSearchBar
-            defaultOpen
-            onClose={() => panels.close('search')}
-            onFormulaSelect={(formula) => void addFormulas([formula])}
-            onCardSelect={setActiveCard}
-          />
-        </div>
-      )}
+      {canAddFormulas &&
+        searchSlot &&
+        createPortal(
+          // display: contents - wymiary bierze z kolumny nagłówka, klikalny jest sam pasek
+          <div className="pointer-events-auto contents" data-testid="panel-search">
+            <SmartSearchBar
+              fit={searchSlot.fit}
+              onFormulaSelect={(formula) => void addFormulas([formula])}
+              onCardSelect={setActiveCard}
+            />
+          </div>,
+          searchSlot.element
+        )}
 
       {activeCard && canAddFormulas && (
         <div className="pointer-events-auto" data-testid="panel-card-viewer">
@@ -273,11 +280,17 @@ export function PanelLayer({
         </div>
       )}
 
+      {/* Komunikat pod prawą kartą nagłówka: pas na dole środka zostaje dla banerów statusu
+          i przycisku powrotu; z-[110] - widoczny także nad kartą wzorów CKE (z-[100]) */}
       {notice && (
         <div
           role="status"
           data-testid="panel-notice"
-          className="absolute bottom-20 left-1/2 -translate-x-1/2 rounded-lg bg-gray-900/85 px-4 py-2 text-sm text-white shadow"
+          className="absolute z-[110] max-w-[min(360px,calc(100%-32px))] truncate rounded-lg bg-gray-900/85 px-4 py-2 text-sm text-white shadow"
+          style={{
+            top: safeInset(metrics.isPhoneLayout ? 72 : 84, 'top'),
+            right: safeInset(16, 'right'),
+          }}
         >
           {notice}
         </div>

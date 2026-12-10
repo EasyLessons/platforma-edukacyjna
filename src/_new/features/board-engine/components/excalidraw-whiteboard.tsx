@@ -241,6 +241,7 @@ function BoardSession({
         guest={guest}
         currentUser={user}
         onToggleHistory={onToggleHistory}
+        api={api}
       />
 
       {/* 2. Płótno Excalidraw */}

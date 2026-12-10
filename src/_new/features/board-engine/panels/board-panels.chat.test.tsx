@@ -19,7 +19,7 @@ vi.mock('remark-gfm', () => ({ default: () => {} }));
 vi.mock('remark-math', () => ({ default: () => {} }));
 vi.mock('rehype-katex', () => ({ default: () => {} }));
 
-import { PanelLayer, PanelToggles, useBoardPanels, type BoardPanelId } from './board-panels';
+import { PanelLayer, useBoardPanels, type BoardPanelId } from './board-panels';
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -46,7 +46,15 @@ function Harness({ demo = false }: { demo?: boolean }) {
   const panels = useBoardPanels();
   return (
     <>
-      <PanelToggles panels={panels} available={AVAILABLE} placement="top-right" />
+      {/* jak pływający przycisk Tutora w excalidraw-whiteboard.tsx */}
+      <button
+        type="button"
+        data-testid="panel-toggle-chat"
+        aria-pressed={panels.isOpen('chat')}
+        onClick={() => panels.toggle('chat')}
+      >
+        Tutor AI
+      </button>
       <PanelLayer panels={panels} available={AVAILABLE} api={null} demo={demo} />
     </>
   );
