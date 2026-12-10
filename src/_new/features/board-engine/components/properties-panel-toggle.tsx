@@ -11,7 +11,9 @@
  *   - panel widoczny  -> mały przycisk „Schowaj” w jego prawym górnym rogu,
  *   - panel schowany  -> mała strzałka „›” przy pionowej szynie, na wysokości aktywnego
  *     narzędzia (przycisk z aria-pressed w excalidraw-vertical-toolbar.tsx).
- * Wybór zapamiętany w localStorage.
+ * Wybór zapamiętany w localStorage, osobno dla komputera i telefonu. Na telefonie panel jest
+ * domyślnie schowany: otwarty zajmuje pół ekranu i zasłania środek płótna przy każdym wyborze
+ * narzędzia (tak samo jak natywny Excalidraw, który pokazuje go dopiero na żądanie).
  *
  * Dwa tryby Excalidraw (przełącza je sam, gdy edytor jest węższy niż 730 px - np. wysunięty
  * panel tablic na laptopie; nie da się tego wyłączyć w 0.18):
@@ -29,8 +31,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExcalidrawImperativeAPI, AppState } from '@excalidraw/excalidraw/types';
 import { ChevronRight, ChevronsLeft } from 'lucide-react';
 import { Tooltip } from '@/_new/shared/ui/tooltip';
+import { useWhiteboardUiMetrics } from '@/_new/features/whiteboard/hooks/use-whiteboard-ui-metrics';
 
 const STORAGE_KEY = 'easylesson.board.propertiesHidden';
+const PHONE_STORAGE_KEY = 'easylesson.board.propertiesHidden.phone';
 // Panel position relative to the board (FixedSideContainer 16px + offsets from excalidraw-theme.css)
 const PANEL_TOP = 84;
 const PANEL_LEFT = 74;
@@ -42,17 +46,19 @@ const TAB_HEIGHT = 32;
 
 type Point = { top: number; left: number };
 
-function readHidden(): boolean {
+// Desktop: shown unless hidden ('1'). Phone: hidden unless shown ('0').
+function readHidden(phone: boolean): boolean {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === '1';
+    const saved = window.localStorage.getItem(phone ? PHONE_STORAGE_KEY : STORAGE_KEY);
+    return phone ? saved !== '0' : saved === '1';
   } catch {
-    return false;
+    return phone;
   }
 }
 
-function writeHidden(hidden: boolean) {
+function writeHidden(phone: boolean, hidden: boolean) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, hidden ? '1' : '0');
+    window.localStorage.setItem(phone ? PHONE_STORAGE_KEY : STORAGE_KEY, hidden ? '1' : '0');
   } catch {
     // private mode / blocked storage - state lives only in memory
   }
@@ -80,13 +86,15 @@ export function PropertiesPanelToggle({ api }: { api: ExcalidrawImperativeAPI | 
   const [panelRight, setPanelRight] = useState<number | null>(null);
   const [tabPos, setTabPos] = useState<Point | null>(null);
   const hiddenRef = useRef(false);
+  const { isPhoneLayout } = useWhiteboardUiMetrics();
 
   // Restore the saved choice after mount (localStorage is not available during SSR)
+  // and again when the layout switches between desktop and phone
   useEffect(() => {
-    const saved = readHidden();
+    const saved = readHidden(isPhoneLayout);
     hiddenRef.current = saved;
     setHidden(saved);
-  }, []);
+  }, [isPhoneLayout]);
 
   // Board element = sibling `.easylesson-board` inside the same relative wrapper
   // (Excalidraw loads dynamically, so it may appear after this component mounts)
@@ -193,9 +201,9 @@ export function PropertiesPanelToggle({ api }: { api: ExcalidrawImperativeAPI | 
   const toggle = useCallback(() => {
     const next = !hiddenRef.current;
     hiddenRef.current = next;
-    writeHidden(next);
+    writeHidden(isPhoneLayout, next);
     setHidden(next);
-  }, []);
+  }, [isPhoneLayout]);
 
   if (!applicable) return <div ref={rootRef} className="contents" />;
 
