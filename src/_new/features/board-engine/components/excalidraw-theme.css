@@ -87,17 +87,20 @@
 }
 
 /*
- * Natywne kontrolki stopki Excalidraw (zoom i akcje płótna) przenosimy poza widok,
- * zachowując je w DOM dla zachowania natywnej obsługi zdarzeń.
+ * Natywne kontrolki stopki Excalidraw (zoom, cofnij/ponów) - zastąpione naszą szyną i zoomem.
+ * Zostają w DOM (szyna klika ukryte „Cofnij”/„Przywróć”, programowy click() działa też przy
+ * display:none), ale display:none zamiast przesunięcia poza widok: Excalidraw daje przyciskom
+ * `visibility: visible`, więc dawne `visibility: hidden` na rodzicu ich nie chowało - Tab
+ * łapał fokus na przycisku zoomu 9999 px niżej i przeglądarka przewijała całe płótno.
  */
 .easylesson-board .layer-ui__wrapper__footer-left,
 .easylesson-board .layer-ui__wrapper__footer-right {
-  position: absolute !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  visibility: hidden !important;
-  bottom: -9999px !important;
-  left: -9999px !important;
+  display: none !important;
+}
+
+/* Kontener płótna nigdy się nie przewija (fokus na czymś poza widokiem nie przesunie tablicy) */
+.easylesson-board .excalidraw {
+  overflow: clip;
 }
 
 /*
