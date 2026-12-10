@@ -18,7 +18,7 @@ import {
   SESSION_EXPIRED,
   useBoardConnection,
 } from '../yjs/use-board-connection';
-import type { BoardUser, TopRightExtra } from './excalidraw-board';
+import type { BoardUser } from './excalidraw-board';
 import { PanelLayer, availablePanels, useBoardPanels } from '../panels/board-panels';
 import { useNoteElements, insertNote, NEW_NOTE_CONTENT } from '../elements/note';
 import { PdfImport } from '../elements/pdf-import';
@@ -73,8 +73,6 @@ export interface ExcalidrawWhiteboardProps {
   aiEnabled?: boolean;
   /** Własny pionowy pasek narzędzi - ustawienie tablicy `toolbar_visible`. */
   toolbarVisible?: boolean;
-  /** Opcjonalna wsteczna kompatybilność. */
-  topRightExtra?: TopRightExtra;
   /** Arkusz CKE do wstawienia raz po otwarciu (id z templates/catalog.ts; z `?arkusz=` dashboardu). */
   sheetTemplateId?: string | null;
   /** Arkusz jest na tablicy - strona usuwa `?arkusz=` z adresu. */
@@ -86,7 +84,6 @@ export interface ExcalidrawWhiteboardProps {
   onSidebarToggle?: () => void;
   onSettingsClick?: () => void;
   onShareClick?: () => void;
-  onToggleHistory?: () => void;
 }
 
 export function ExcalidrawWhiteboard(props: ExcalidrawWhiteboardProps) {
@@ -111,7 +108,6 @@ function BoardSession({
   onSidebarToggle,
   onSettingsClick,
   onShareClick,
-  onToggleHistory,
 }: ExcalidrawWhiteboardProps) {
   const { user, loading: authLoading } = useAuth();
   const metrics = useWhiteboardUiMetrics();
@@ -240,7 +236,6 @@ function BoardSession({
         available={available}
         guest={guest}
         currentUser={user}
-        onToggleHistory={onToggleHistory}
       />
 
       {/* 2. Płótno Excalidraw */}

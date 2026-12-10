@@ -19,7 +19,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import type * as Y from 'yjs';
 import {
   Excalidraw,
@@ -101,13 +100,6 @@ export interface BoardUser {
   name: string;
 }
 
-/**
- * Slot na dodatkowy przycisk obok f(x) (np. "Rozmowa"). Renderowany także dla viewera.
- * `top-right` - prawy górny róg na komputerze; `mobile` - pływający przycisk nad stopką
- * na telefonie (tam zwykle sama ikona). board-engine nie zna feature'a, który go podaje.
- */
-export type TopRightExtra = (placement: 'top-right' | 'mobile') => ReactNode;
-
 export interface ExcalidrawBoardProps {
   /** Dokument tablicy; transport (Hocuspocus, IndexedDB) podpina wywołujący. */
   doc: Y.Doc;
@@ -118,7 +110,6 @@ export interface ExcalidrawBoardProps {
   viewMode?: boolean;
   /** Siatka na płótnie (ustawienie tablicy `grid_visible`). */
   gridVisible?: boolean;
-  topRightExtra?: TopRightExtra;
   /** Id tablicy na serwerze - obrazy idą do Storage. null (demo, gość) = dataURL w Y.Doc. */
   storageBoardId?: string | null;
   /** API Excalidraw dla paneli wstawiających elementy (null po odmontowaniu). */
@@ -139,7 +130,6 @@ export function ExcalidrawBoard({
   user,
   viewMode = false,
   gridVisible = true,
-  topRightExtra,
   storageBoardId = null,
   onApiReady,
   validateEmbeddable,
