@@ -9,7 +9,8 @@
  * Excalidraw nie ma na to opcji - panel pokazuje się zawsze przy pisaku, kształcie albo
  * zaznaczeniu. Dlatego:
  *   - panel widoczny  -> mały przycisk „Schowaj” w jego prawym górnym rogu,
- *   - panel schowany  -> w tym samym miejscu przycisk „Właściwości” z kropką aktualnego koloru.
+ *   - panel schowany  -> mała strzałka „›” przy pionowej szynie, na wysokości aktywnego
+ *     narzędzia (przycisk z aria-pressed w excalidraw-vertical-toolbar.tsx).
  * Wybór zapamiętany w localStorage.
  *
  * Dwa tryby Excalidraw (przełącza je sam, gdy edytor jest węższy niż 730 px - np. wysunięty
@@ -26,7 +27,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExcalidrawImperativeAPI, AppState } from '@excalidraw/excalidraw/types';
-import { ChevronsLeft, Palette } from 'lucide-react';
+import { ChevronRight, ChevronsLeft } from 'lucide-react';
 import { Tooltip } from '@/_new/shared/ui/tooltip';
 
 const STORAGE_KEY = 'easylesson.board.propertiesHidden';
@@ -35,6 +36,11 @@ const PANEL_TOP = 84;
 const PANEL_LEFT = 74;
 const DESKTOP_PANEL = '.App-menu_top .App-menu__left';
 const MOBILE_PANEL = '.App-bottom-bar .App-mobile-menu';
+const ACTIVE_TOOL = '[data-testid="excalidraw-vertical-toolbar"] [aria-pressed="true"]';
+// Height of the "show" arrow tab
+const TAB_HEIGHT = 32;
+
+type Point = { top: number; left: number };
 
 function readHidden(): boolean {
   try {
@@ -72,7 +78,7 @@ export function PropertiesPanelToggle({ api }: { api: ExcalidrawImperativeAPI | 
   const [hidden, setHidden] = useState(false);
   const [applicable, setApplicable] = useState(false);
   const [panelRight, setPanelRight] = useState<number | null>(null);
-  const [strokeColor, setStrokeColor] = useState<string | null>(null);
+  const [tabPos, setTabPos] = useState<Point | null>(null);
   const hiddenRef = useRef(false);
 
   // Restore the saved choice after mount (localStorage is not available during SSR)
@@ -118,8 +124,6 @@ export function PropertiesPanelToggle({ api }: { api: ExcalidrawImperativeAPI | 
       const appState = api.getAppState();
       const next = wantsShapeActions(appState);
       setApplicable((prev) => (prev === next ? prev : next));
-      const color = appState.currentItemStrokeColor;
-      setStrokeColor((prev) => (prev === color ? prev : color));
       syncPanel();
     };
     update();
@@ -128,7 +132,8 @@ export function PropertiesPanelToggle({ api }: { api: ExcalidrawImperativeAPI | 
 
   useEffect(syncPanel, [hidden, syncPanel]);
 
-  // Right edge of the visible panel (for the "Schowaj" button), relative to our wrapper
+  // Positions relative to our wrapper: right edge of the visible panel ("Schowaj" button)
+  // and the spot next to the active rail tool ("show" arrow)
   useEffect(() => {
     const wrapper = rootRef.current?.parentElement;
     if (!wrapper) return;
@@ -139,12 +144,23 @@ export function PropertiesPanelToggle({ api }: { api: ExcalidrawImperativeAPI | 
     const measure = () => {
       const board = getBoard();
       const panel = board?.querySelector(isMobileEditor() ? MOBILE_PANEL : DESKTOP_PANEL) ?? null;
+      const origin = wrapper.getBoundingClientRect();
       const rect = panel?.getBoundingClientRect();
-      const next =
-        rect && rect.width > 0
-          ? Math.round(rect.right - wrapper.getBoundingClientRect().left)
-          : null;
+      const next = rect && rect.width > 0 ? Math.round(rect.right - origin.left) : null;
       setPanelRight((prev) => (prev === next ? prev : next));
+
+      const tool = wrapper.querySelector(ACTIVE_TOOL)?.getBoundingClientRect();
+      const rail = wrapper
+        .querySelector('[data-testid="excalidraw-vertical-toolbar"]')
+        ?.getBoundingClientRect();
+      const tab: Point | null =
+        tool && rail && tool.height > 0
+          ? {
+              top: Math.round(tool.top + tool.height / 2 - TAB_HEIGHT / 2 - origin.top),
+              left: Math.round(rail.right - origin.left + 4),
+            }
+          : null;
+      setTabPos((prev) => (prev?.top === tab?.top && prev?.left === tab?.left ? prev : tab));
       if (panel !== observedPanel && typeof ResizeObserver !== 'undefined') {
         resizeObserver?.disconnect();
         observedPanel = panel;
@@ -161,13 +177,16 @@ export function PropertiesPanelToggle({ api }: { api: ExcalidrawImperativeAPI | 
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['class'],
+      attributeFilter: ['class', 'aria-pressed'],
     });
     window.addEventListener('resize', measure);
+    // the rail can scroll on short screens
+    wrapper.addEventListener('scroll', measure, true);
     return () => {
       mutationObserver.disconnect();
       resizeObserver?.disconnect();
       window.removeEventListener('resize', measure);
+      wrapper.removeEventListener('scroll', measure, true);
     };
   }, [getBoard, isMobileEditor]);
 
@@ -198,24 +217,17 @@ export function PropertiesPanelToggle({ api }: { api: ExcalidrawImperativeAPI | 
         </div>
       )}
       {hidden && (
-        <div className="absolute z-40" style={{ top: PANEL_TOP, left: PANEL_LEFT }}>
+        <div className="absolute z-40" style={tabPos ?? { top: PANEL_TOP, left: PANEL_LEFT - 8 }}>
           <Tooltip content="Pokaż właściwości (kolor, grubość)" position="right">
             <button
               type="button"
               onClick={toggle}
               aria-label="Pokaż właściwości"
               data-testid="properties-show"
-              className="flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 shadow-[0_1px_4px_rgba(0,0,0,0.12)] transition-colors hover:bg-gray-50"
+              className="flex w-5 items-center justify-center rounded-md border border-gray-200 bg-white text-gray-500 shadow-[0_1px_4px_rgba(0,0,0,0.12)] transition-colors hover:bg-gray-50 hover:text-gray-800"
+              style={{ height: TAB_HEIGHT }}
             >
-              <Palette size={14} className="text-gray-500" />
-              <span>Właściwości</span>
-              {strokeColor && (
-                <span
-                  aria-hidden
-                  className="h-3 w-3 rounded-full ring-1 ring-black/10"
-                  style={{ backgroundColor: strokeColor }}
-                />
-              )}
+              <ChevronRight size={14} />
             </button>
           </Tooltip>
         </div>

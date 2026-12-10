@@ -28,7 +28,7 @@ import { Suspense, useState, useEffect } from 'react';
 import WhiteboardCanvas from '@/_new/features/whiteboard/components/canvas/whiteboard-canvas';
 import { BoardRealtimeProvider } from '../../context/BoardRealtimeContext';
 import { VoiceChatProvider } from '@/_new/features/voice-chat';
-import { CallButton, DailyCallProvider, isDailyVoice } from '@/_new/features/voice-call';
+import { DailyCallProvider, isDailyVoice } from '@/_new/features/voice-call';
 import { fetchBoardById } from '@/_new/features/board/api/boardApi';
 import { getMyRole } from '@/_new/features/workspace/api/memberApi';
 import { BoardHeader } from '@/_new/features/whiteboard/components/layout/board-header';
@@ -45,15 +45,10 @@ import { usePrewarmWhiteboardSync } from '@/_new/features/whiteboard/yjs/prewarm
 import { clearBoardCache } from '@/_new/lib/board-cache/board-cache';
 import { createLogger } from '@/_new/lib/logger';
 import { isExcalidrawEngine } from '@/_new/features/board-engine';
-import type { TopRightExtra } from '@/_new/features/board-engine';
 import { ExcalidrawWhiteboard } from '@/_new/features/board-engine/components/excalidraw-whiteboard';
 import { sheetByFolder } from '@/_new/features/board-engine/templates/catalog';
 
 const log = createLogger('whiteboard/page');
-
-/** Przycisk "Rozmowa" w slocie Excalidraw; na telefonie sama ikona (pływający przycisk). */
-const renderCallButton: TopRightExtra = (placement) =>
-  placement === 'mobile' ? <CallButton compact tooltipPosition="left" /> : <CallButton />;
 
 const DEFAULT_BOARD_SETTINGS: BoardSettings = {
   ai_enabled: true,
@@ -288,7 +283,6 @@ export function TablicaContent() {
       aiEnabled={boardSettings.ai_enabled}
       toolbarVisible={boardSettings.toolbar_visible}
       elementLimit={elementLimit}
-      topRightExtra={isDailyVoice ? renderCallButton : undefined}
       sheetTemplateId={sheetByFolder(arkuszPath)?.id}
       onSheetInserted={() => {
         // Arkusz jest już w dokumencie tablicy - parametr z dashboardu nie jest potrzebny (F5, link)
