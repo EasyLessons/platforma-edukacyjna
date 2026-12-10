@@ -271,6 +271,7 @@ function BoardSession({
         available={available}
         guest={guest}
         currentUser={user}
+        api={api}
       />
 
       {/* 1a. Viewer: informacja o trybie tylko do odczytu (środek u góry jest wolny - viewer

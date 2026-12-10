@@ -72,7 +72,10 @@ test('karta wzoru z panelu "Wzory" - wspólny plik, bez uploadu', async ({ brows
   const uploads = countUploads(a);
   const before = new Set((await liveElements(a)).map((e) => e.id));
 
-  await a.getByTestId('panel-toggle-search').filter({ visible: true }).click();
+  await a
+    .getByTestId('panel-search')
+    .getByRole('button', { name: 'Szukaj wzorów (Ctrl+K)' })
+    .click();
   const input = a.getByTestId('panel-search').locator('input');
   await input.fill('ciąg arytmetyczny');
   await expect(a.getByTestId('panel-search').locator('li').first()).toBeVisible();

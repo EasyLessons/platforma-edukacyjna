@@ -38,16 +38,17 @@ test('wzory: wyszukanie i wstawienie obrazu wzoru, widoczny u drugiej osoby', as
   const b = await openBoardAs(browser, E2E_USERS.editor);
   const before = new Set((await liveElements(a)).map((e) => e.id));
 
-  await a.getByTestId('panel-toggle-search').filter({ visible: true }).click();
+  // Jedna wyszukiwarka w nagłówku: zamknięty pasek, klik otwiera pole
   const search = a.getByTestId('panel-search');
+  await search.getByRole('button', { name: 'Szukaj wzorów (Ctrl+K)' }).click();
   const input = search.locator('input');
   await expect(input).toBeFocused();
   await input.fill('ciąg arytmetyczny');
   await expect(search.locator('li').first()).toBeVisible();
   await input.press('Enter');
 
-  // Wybór wzoru zamyka wyszukiwarkę i wstawia obraz na środek widoku
-  await expect(search).toHaveCount(0);
+  // Wybór wzoru zamyka pole wyszukiwania i wstawia obraz na środek widoku
+  await expect(input).toHaveCount(0);
   await expect
     .poll(async () => (await liveElements(a)).filter((e) => !before.has(e.id)).map((e) => e.type))
     .toEqual(['image']);
@@ -114,7 +115,7 @@ test('viewer: kalkulator i Tutor AI (bez wstawiania), bez panelu wzorów', async
 
   await clickToolbarAction(v, 'panel-toggle-calculator');
   await expect(v.getByTestId('panel-calculator')).toBeVisible();
-  await expect(v.getByTestId('panel-toggle-search')).toHaveCount(0);
+  await expect(v.getByTestId('panel-search')).toHaveCount(0);
 
   await v.getByTestId('panel-toggle-chat').filter({ visible: true }).click();
   const chat = v.getByTestId('panel-chat');
