@@ -34,7 +34,7 @@ import {
   useWhiteboardUiMetrics,
   safeInset,
 } from '@/_new/features/whiteboard/hooks/use-whiteboard-ui-metrics';
-import { GraduationCap } from 'lucide-react';
+import { Eye, GraduationCap } from 'lucide-react';
 import { ConfirmationModal } from '@/_new/shared/ui/confirmation-modal';
 import { createLogger } from '@/_new/lib/logger';
 
@@ -42,6 +42,9 @@ const log = createLogger('board-engine/excalidraw-whiteboard');
 
 /** Narzedzia dostepne, gdy tablica osiagnela limit elementow (nic nie dodaja). */
 const TOOLS_ALLOWED_AT_LIMIT = new Set(['selection', 'lasso', 'eraser', 'hand', 'laser']);
+
+/** Wspólny wygląd banerów statusu (limit, arkusz, połączenie). */
+const STATUS_BANNER = 'rounded-lg bg-gray-900/85 px-4 py-2 text-center text-sm text-white shadow';
 
 /**
  * Fonty Excalidraw z naszego serwera, nie z CDN (esm.sh) - szkoły bywają offline.
@@ -270,6 +273,20 @@ function BoardSession({
         currentUser={user}
       />
 
+      {/* 1a. Viewer: informacja o trybie tylko do odczytu (środek u góry jest wolny - viewer
+          nie ma wyszukiwarki; na telefonie w pionie pod kartami nagłówka) */}
+      {readOnly && (
+        <div
+          role="status"
+          data-testid="board-readonly-pill"
+          className="pointer-events-none absolute left-1/2 z-40 flex h-10 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-gray-200 bg-white/95 px-4 text-sm text-gray-600 shadow-[0_4px_12px_rgba(0,0,0,0.08)] backdrop-blur-xl"
+          style={{ top: safeInset(metrics.isPhonePortrait ? 76 : 16, 'top') }}
+        >
+          <Eye className="h-4 w-4" aria-hidden />
+          Tryb tylko do odczytu
+        </div>
+      )}
+
       {/* 2. Płótno Excalidraw */}
       <ExcalidrawBoard
         doc={connection.doc}
@@ -309,14 +326,11 @@ function BoardSession({
       {/* 4. Kontrolki zoom i reset widoku (lewy dolny róg) */}
       <ExcalidrawZoomControls api={api} />
 
-      {/* 5. Pływający przycisk Tutor AI (prawy dolny róg) */}
+      {/* 5. Pływający przycisk Tutor AI (prawy dolny róg tablicy, nie okna - sidebar go nie przesuwa) */}
       {available.includes('chat') && !panels.isOpen('chat') && (
         <div
-          className="fixed z-50 pointer-events-auto"
-          style={{
-            right: safeInset(metrics.isPhoneLayout ? 16 : 24, 'right'),
-            bottom: safeInset(metrics.isPhoneLayout ? 16 : 24, 'bottom'),
-          }}
+          className="absolute z-50 pointer-events-auto"
+          style={{ right: safeInset(16, 'right'), bottom: safeInset(16, 'bottom') }}
         >
           <button
             type="button"
@@ -324,12 +338,12 @@ function BoardSession({
             data-testid="panel-toggle-chat"
             aria-label="Tutor AI"
             title="Tutor AI"
-            className={`cursor-pointer font-semibold flex items-center justify-center gap-2 rounded-full border border-gray-300 bg-white text-gray-800 shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:bg-gray-50 hover:text-blue-600 transition-all active:scale-95 ${
-              metrics.isPhoneLayout ? 'h-11 w-11 px-0' : 'h-11 px-4'
+            className={`flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-gray-200 bg-white/95 text-sm font-semibold text-gray-800 shadow-[0_4px_12px_rgba(0,0,0,0.08)] backdrop-blur-xl transition-all hover:bg-gray-50 hover:text-blue-600 active:scale-95 ${
+              metrics.isPhoneLayout ? 'w-11 px-0' : 'px-4'
             }`}
           >
             <GraduationCap className="h-5 w-5 text-blue-600" />
-            {!metrics.isPhoneLayout && <span className="text-sm font-semibold">Tutor AI</span>}
+            {!metrics.isPhoneLayout && <span>Tutor AI</span>}
           </button>
         </div>
       )}
@@ -360,49 +374,45 @@ function BoardSession({
         confirmVariant="destructive"
       />
 
-      {/* 10. Statusy arkusza, limitu elementów i połączenia */}
-      {(sheetState === 'loading' || sheetState === 'error') && (
-        <div
-          role="status"
-          data-testid="sheet-status"
-          className="pointer-events-none absolute bottom-20 left-1/2 z-20 -translate-x-1/2 rounded-lg bg-gray-900/85 px-4 py-2 text-sm text-white shadow"
-        >
-          {sheetState === 'loading' ? 'Wczytywanie arkusza...' : 'Nie udało się wczytać arkusza.'}
-        </div>
-      )}
-      {!readOnly && limit.level !== 'none' && (
-        <div
-          role="status"
-          data-testid="board-element-limit"
-          className="pointer-events-none absolute bottom-28 left-1/2 z-10 -translate-x-1/2 rounded-lg bg-gray-900/85 px-4 py-2 text-sm text-white shadow"
-        >
-          {limit.level === 'full'
-            ? `Tablica osiągnęła limit ${limit.limit} elementów. Usuń coś (gumka działa), aby dodać nowe, albo przejdź na Premium.`
-            : `Tablica się zapełnia: ${limit.count}/${limit.limit} elementów.`}
-        </div>
-      )}
       {isWaitingForServer && (
         <div className="absolute inset-0 z-10 bg-white/80">
           <BoardLoading label="Synchronizacja tablicy..." />
         </div>
       )}
-      {(authError || isOffline) && (
-        <div
-          role="status"
-          data-testid="board-connection-banner"
-          className="pointer-events-none absolute bottom-16 left-1/2 z-10 -translate-x-1/2 rounded-lg bg-gray-900/85 px-4 py-2 text-sm text-white shadow"
-        >
-          {authError === ACCESS_DENIED
-            ? 'Nie masz już dostępu do tej tablicy.'
-            : authError === SESSION_EXPIRED
-              ? 'Sesja wygasła. Zaloguj się ponownie - zmiany są zapisywane na tym urządzeniu.'
-              : authError === DEMO_EXPIRED
-                ? 'Sesja demo wygasła. Zacznij nową z strony głównej.'
-                : guest
-                  ? 'Brak połączenia z serwerem - tablica działa tylko u Ciebie.'
-                  : 'Brak połączenia - zmiany zapiszą się po powrocie sieci.'}
-        </div>
-      )}
+
+      {/* 10. Statusy limitu, arkusza i połączenia - jeden stos na środku nad dolną krawędzią,
+          kolejne banery stają jeden nad drugim zamiast na sztywnych bottom-* */}
+      <div
+        className="pointer-events-none absolute left-1/2 z-30 flex w-max max-w-[calc(100%-32px)] -translate-x-1/2 flex-col items-center gap-2"
+        style={{ bottom: safeInset(72, 'bottom') }}
+        data-testid="board-status-stack"
+      >
+        {!readOnly && limit.level !== 'none' && (
+          <div role="status" data-testid="board-element-limit" className={STATUS_BANNER}>
+            {limit.level === 'full'
+              ? `Tablica osiągnęła limit ${limit.limit} elementów. Usuń coś (gumka działa), aby dodać nowe, albo przejdź na Premium.`
+              : `Tablica się zapełnia: ${limit.count}/${limit.limit} elementów.`}
+          </div>
+        )}
+        {(sheetState === 'loading' || sheetState === 'error') && (
+          <div role="status" data-testid="sheet-status" className={STATUS_BANNER}>
+            {sheetState === 'loading' ? 'Wczytywanie arkusza...' : 'Nie udało się wczytać arkusza.'}
+          </div>
+        )}
+        {(authError || isOffline) && (
+          <div role="status" data-testid="board-connection-banner" className={STATUS_BANNER}>
+            {authError === ACCESS_DENIED
+              ? 'Nie masz już dostępu do tej tablicy.'
+              : authError === SESSION_EXPIRED
+                ? 'Sesja wygasła. Zaloguj się ponownie - zmiany są zapisywane na tym urządzeniu.'
+                : authError === DEMO_EXPIRED
+                  ? 'Sesja demo wygasła. Zacznij nową z strony głównej.'
+                  : guest
+                    ? 'Brak połączenia z serwerem - tablica działa tylko u Ciebie.'
+                    : 'Brak połączenia - zmiany zapiszą się po powrocie sieci.'}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
