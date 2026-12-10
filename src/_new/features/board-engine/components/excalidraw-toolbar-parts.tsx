@@ -60,7 +60,7 @@ export interface GroupAction {
   run?: () => void;
 }
 
-// Below this window height part of the tools goes to "Więcej" (full rail with p-2/gap-1.5 is
+// Below this window height part of the tools goes to "Więcej" (full rail with py-2/gap-1.5 is
 // ~630 px tall, plus 176 px for the header and zoom; same threshold as the legacy toolbar)
 const COMPACT_HEIGHT = 815;
 // Desktop: below this even the compact rail (~480 px + 176) does not fit, so the list scrolls

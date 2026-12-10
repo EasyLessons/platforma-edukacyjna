@@ -13,8 +13,9 @@
  *
  * Skróty klawiszowe Excalidraw działają i synchronizują podświetlenie na pasku przez api.onChange.
  * Desktop: szyna wyśrodkowana między nagłówkiem a zoomem; telefon: pod kartami nagłówka,
- * przewijana. Szerokość zewnętrzna max 50 px - panel właściwości (properties-panel-toggle.tsx)
- * stoi na left 74 px. Klocki, hook cofnij/ponów i pozycja: excalidraw-toolbar-parts.tsx.
+ * przewijana. Szerokość zewnętrzna 46 px (px-1.5 w obu gęstościach), prawa krawędź na 62 px:
+ * panel f(x) (excalidraw-board.tsx) stoi na left 64 px, panel właściwości na 74 px.
+ * Klocki, hook cofnij/ponów i pozycja: excalidraw-toolbar-parts.tsx.
  * ============================================================================
  */
 
@@ -208,7 +209,7 @@ export function ExcalidrawVerticalToolbar({
       <div
         ref={scrollRef}
         className={`flex min-h-0 flex-col items-center ${
-          isCompactHeight ? 'p-1.5 gap-1' : 'p-2 gap-1.5'
+          isCompactHeight ? 'p-1.5 gap-1' : 'px-1.5 py-2 gap-1.5'
         } ${needsScroll ? RAIL_SCROLL : ''}`}
         data-testid="vertical-toolbar-scroll"
       >
