@@ -65,6 +65,14 @@ import type { BoardFileSync } from '../files/board-file-sync';
 const PUSH_THROTTLE_MS = 50;
 const POINTER_THROTTLE_MS = 40;
 
+/**
+ * Pozycja okna f(x): na prawo od panelu właściwości Excalidraw (left 74 + ~220 px + 12 odstępu,
+ * patrz properties-panel-toggle.tsx), więc nie zasłania ani szyny narzędzi (prawa krawędź ~66 px),
+ * ani panelu. Na wąskiej tablicy dosuwa się do prawej krawędzi (okno w-64 = 256 + 16 marginesu),
+ * ale nigdy bliżej niż 78 px od lewej (szyna + 12).
+ */
+const FUNCTION_PANEL_LEFT = 'clamp(78px, calc(100% - 272px), 306px)';
+
 /** Hak dla testów e2e (Playwright) - tylko przy NEXT_PUBLIC_E2E=1. */
 declare global {
   interface Window {
@@ -388,7 +396,8 @@ export function ExcalidrawBoard({
       />
       {isFunctionPanelOpen && !viewMode && (
         <div
-          className="absolute left-16 top-1/2 -translate-y-1/2 z-50 pointer-events-auto"
+          className="absolute top-1/2 -translate-y-1/2 z-50 pointer-events-auto"
+          style={{ left: FUNCTION_PANEL_LEFT }}
           data-testid="function-panel-container"
         >
           <FunctionPanel
