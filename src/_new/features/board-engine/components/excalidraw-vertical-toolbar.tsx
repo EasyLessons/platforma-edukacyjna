@@ -8,13 +8,13 @@
  * Własny pionowy pasek narzędzi sterujący Excalidraw przez API (excalidrawAPI.setActiveTool).
  * Kolejność 1:1 jak na starym silniku:
  *   kursor, rączka, pisak, tekst, kształty (prostokąt/elipsa/romb/strzałka/linia w jednym
- *   rozwijanym przycisku), f(x), obraz, gumka | notatka, tabela, PDF, kalkulator,
- *   biblioteka | cofnij, ponów | kosz.
+ *   rozwijanym przycisku), f(x), obraz, gumka | notatka, tabela, PDF, kalkulator
+ *   (przy oknie < 815 px w menu „Więcej”) | cofnij, ponów | kosz.
  *
  * Skróty klawiszowe Excalidraw działają i synchronizują podświetlenie na pasku przez api.onChange.
  * Desktop: szyna wyśrodkowana między nagłówkiem a zoomem; telefon: pod kartami nagłówka,
  * przewijana. Szerokość zewnętrzna 46 px (px-1.5 w obu gęstościach), prawa krawędź na 62 px:
- * panel f(x) (excalidraw-board.tsx) stoi na left 64 px, panel właściwości na 74 px.
+ * panel f(x) (excalidraw-board.tsx) stoi najbliżej 78 px od lewej, panel właściwości na 74 px.
  * Klocki, hook cofnij/ponów i pozycja: excalidraw-toolbar-parts.tsx.
  * ============================================================================
  */
