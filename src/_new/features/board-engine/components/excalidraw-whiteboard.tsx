@@ -29,6 +29,7 @@ import { useElementLimit } from '../yjs/use-element-limit';
 import { ExcalidrawHeader } from './excalidraw-header';
 import { ExcalidrawVerticalToolbar } from './excalidraw-vertical-toolbar';
 import { ExcalidrawZoomControls } from './excalidraw-zoom-controls';
+import { PropertiesPanelToggle } from './properties-panel-toggle';
 import {
   useWhiteboardUiMetrics,
   safeInset,
@@ -258,6 +259,9 @@ function BoardSession({
         isFunctionPanelOpen={isFunctionPanelOpen}
         onFunctionPanelClose={() => setIsFunctionPanelOpen(false)}
       />
+
+      {/* 2a. Chowanie panelu właściwości Excalidraw (kolor, grubość) */}
+      {!readOnly && <PropertiesPanelToggle api={api} />}
 
       {/* 3. Własny pionowy pasek narzędzi (lewa strona); ustawienie tablicy "Toolbar" go chowa */}
       {toolbarVisible && (
