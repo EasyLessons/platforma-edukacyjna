@@ -9,7 +9,7 @@ charset-normalizer==3.4.4
 click==8.3.3
 colorama==0.4.6
 cryptography==46.0.7
-dnspython==2.9.0
+dnspython==2.9.2
 email-validator==2.3.0
 fastapi==0.162.2
 google-auth==2.35.0
