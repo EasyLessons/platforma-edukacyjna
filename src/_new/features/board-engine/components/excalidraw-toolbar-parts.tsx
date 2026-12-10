@@ -111,7 +111,7 @@ export const RAIL_SURFACE =
 const POPUP_SURFACE =
   'bg-white/95 backdrop-blur-xl rounded-xl border border-gray-200 shadow-[0_4px_12px_rgba(0,0,0,0.08)]';
 
-// Active state colours stay as before (accent decision is pending)
+// Active state: blue accent (Patryk's decision 10.12, same family as the Excalidraw skin)
 const ACTIVE_BUTTON = 'bg-blue-500/20 text-blue-600';
 const IDLE_BUTTON = 'text-gray-700 hover:bg-gray-100';
 
@@ -144,6 +144,7 @@ export function ToolbarButton({
         disabled={disabled}
         data-testid={testId}
         aria-label={title}
+        aria-pressed={active}
         className={railButtonClass(active, disabled)}
       >
         <Icon className="w-5 h-5" />
@@ -277,6 +278,7 @@ export function ShapeTriggerButton({
           onClick={onClick}
           aria-label={`Kształt: ${conf.label}`}
           aria-expanded={expanded}
+          aria-pressed={active}
           className={railButtonClass(active)}
         >
           <Icon className="w-5 h-5" />

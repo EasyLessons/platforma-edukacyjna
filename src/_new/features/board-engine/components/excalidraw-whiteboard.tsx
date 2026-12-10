@@ -18,7 +18,7 @@ import {
   SESSION_EXPIRED,
   useBoardConnection,
 } from '../yjs/use-board-connection';
-import type { BoardUser, TopRightExtra } from './excalidraw-board';
+import type { BoardUser } from './excalidraw-board';
 import { PanelLayer, availablePanels, useBoardPanels } from '../panels/board-panels';
 import { useNoteElements, insertNote, NEW_NOTE_CONTENT } from '../elements/note';
 import { PdfImport } from '../elements/pdf-import';
@@ -34,10 +34,17 @@ import {
   useWhiteboardUiMetrics,
   safeInset,
 } from '@/_new/features/whiteboard/hooks/use-whiteboard-ui-metrics';
-import { GraduationCap } from 'lucide-react';
+import { Eye, GraduationCap } from 'lucide-react';
+import { ConfirmationModal } from '@/_new/shared/ui/confirmation-modal';
+import { createLogger } from '@/_new/lib/logger';
+
+const log = createLogger('board-engine/excalidraw-whiteboard');
 
 /** Narzedzia dostepne, gdy tablica osiagnela limit elementow (nic nie dodaja). */
 const TOOLS_ALLOWED_AT_LIMIT = new Set(['selection', 'lasso', 'eraser', 'hand', 'laser']);
+
+/** Wspólny wygląd banerów statusu (limit, arkusz, połączenie). */
+const STATUS_BANNER = 'rounded-lg bg-gray-900/85 px-4 py-2 text-center text-sm text-white shadow';
 
 /**
  * Fonty Excalidraw z naszego serwera, nie z CDN (esm.sh) - szkoły bywają offline.
@@ -59,6 +66,27 @@ const ExcalidrawBoard = dynamic(() => import('./excalidraw-board').then((m) => m
 
 export type BoardRole = 'owner' | 'editor' | 'viewer';
 
+/**
+ * Czyści tablicę tak, żeby zobaczyli to wszyscy: każdy żywy element dostaje `isDeleted`
+ * z podbitą wersją (newElementWith), więc binding.pushLocal zapisuje tombstony do Y.Doc.
+ * `resetScene` tylko zerował scenę lokalnie - Y.Doc zostawał pełny i po F5 wszystko wracało.
+ * Jeden krok historii (IMMEDIATELY): Ctrl+Z przywraca elementy, też u innych.
+ * Zwraca liczbę usuniętych elementów.
+ */
+export async function clearBoard(api: ExcalidrawImperativeAPI): Promise<number> {
+  // Runtime Excalidraw only via dynamic import - this module is rendered with SSR
+  const { newElementWith, CaptureUpdateAction } = await import('@excalidraw/excalidraw');
+  const elements = api.getSceneElementsIncludingDeleted();
+  const liveCount = elements.filter((el) => !el.isDeleted).length;
+  if (liveCount === 0) return 0;
+  api.updateScene({
+    elements: elements.map((el) => (el.isDeleted ? el : newElementWith(el, { isDeleted: true }))),
+    appState: { selectedElementIds: {}, selectedGroupIds: {}, editingGroupId: null },
+    captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+  });
+  return liveCount;
+}
+
 export interface ExcalidrawWhiteboardProps {
   boardId: string;
   userRole: BoardRole;
@@ -73,8 +101,6 @@ export interface ExcalidrawWhiteboardProps {
   aiEnabled?: boolean;
   /** Własny pionowy pasek narzędzi - ustawienie tablicy `toolbar_visible`. */
   toolbarVisible?: boolean;
-  /** Opcjonalna wsteczna kompatybilność. */
-  topRightExtra?: TopRightExtra;
   /** Arkusz CKE do wstawienia raz po otwarciu (id z templates/catalog.ts; z `?arkusz=` dashboardu). */
   sheetTemplateId?: string | null;
   /** Arkusz jest na tablicy - strona usuwa `?arkusz=` z adresu. */
@@ -86,7 +112,6 @@ export interface ExcalidrawWhiteboardProps {
   onSidebarToggle?: () => void;
   onSettingsClick?: () => void;
   onShareClick?: () => void;
-  onToggleHistory?: () => void;
 }
 
 export function ExcalidrawWhiteboard(props: ExcalidrawWhiteboardProps) {
@@ -111,7 +136,6 @@ function BoardSession({
   onSidebarToggle,
   onSettingsClick,
   onShareClick,
-  onToggleHistory,
 }: ExcalidrawWhiteboardProps) {
   const { user, loading: authLoading } = useAuth();
   const metrics = useWhiteboardUiMetrics();
@@ -154,13 +178,20 @@ function BoardSession({
     panels.toggle('calculator');
   }, [panels]);
 
+  // Clear board: confirmation modal, then tombstones synced through Y.Doc
+  const [isClearOpen, setIsClearOpen] = useState(false);
   const handleClearCanvas = useCallback(() => {
     if (!api || readOnly) return;
-    if (
-      typeof window !== 'undefined' &&
-      window.confirm('Czy na pewno chcesz wyczyścić całą tablicę?')
-    ) {
-      api.resetScene();
+    setIsClearOpen(true);
+  }, [api, readOnly]);
+  const closeClearModal = useCallback(() => setIsClearOpen(false), []);
+  const confirmClearCanvas = useCallback(async () => {
+    setIsClearOpen(false);
+    if (!api || readOnly) return;
+    try {
+      await clearBoard(api);
+    } catch (error) {
+      log.error('Czyszczenie tablicy nie powiodło się', error);
     }
   }, [api, readOnly]);
 
@@ -240,8 +271,21 @@ function BoardSession({
         available={available}
         guest={guest}
         currentUser={user}
-        onToggleHistory={onToggleHistory}
       />
+
+      {/* 1a. Viewer: informacja o trybie tylko do odczytu (środek u góry jest wolny - viewer
+          nie ma wyszukiwarki; na telefonie w pionie pod kartami nagłówka) */}
+      {readOnly && (
+        <div
+          role="status"
+          data-testid="board-readonly-pill"
+          className="pointer-events-none absolute left-1/2 z-40 flex h-10 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-gray-200 bg-white/95 px-4 text-sm text-gray-600 shadow-[0_4px_12px_rgba(0,0,0,0.08)] backdrop-blur-xl"
+          style={{ top: safeInset(metrics.isPhonePortrait ? 76 : 16, 'top') }}
+        >
+          <Eye className="h-4 w-4" aria-hidden />
+          Tryb tylko do odczytu
+        </div>
+      )}
 
       {/* 2. Płótno Excalidraw */}
       <ExcalidrawBoard
@@ -282,14 +326,11 @@ function BoardSession({
       {/* 4. Kontrolki zoom i reset widoku (lewy dolny róg) */}
       <ExcalidrawZoomControls api={api} />
 
-      {/* 5. Pływający przycisk Tutor AI (prawy dolny róg) */}
+      {/* 5. Pływający przycisk Tutor AI (prawy dolny róg tablicy, nie okna - sidebar go nie przesuwa) */}
       {available.includes('chat') && !panels.isOpen('chat') && (
         <div
-          className="fixed z-50 pointer-events-auto"
-          style={{
-            right: safeInset(metrics.isPhoneLayout ? 16 : 24, 'right'),
-            bottom: safeInset(metrics.isPhoneLayout ? 16 : 24, 'bottom'),
-          }}
+          className="absolute z-50 pointer-events-auto"
+          style={{ right: safeInset(16, 'right'), bottom: safeInset(16, 'bottom') }}
         >
           <button
             type="button"
@@ -297,12 +338,12 @@ function BoardSession({
             data-testid="panel-toggle-chat"
             aria-label="Tutor AI"
             title="Tutor AI"
-            className={`cursor-pointer font-semibold flex items-center justify-center gap-2 rounded-full border border-gray-300 bg-white text-gray-800 shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:bg-gray-50 hover:text-blue-600 transition-all active:scale-95 ${
-              metrics.isPhoneLayout ? 'h-11 w-11 px-0' : 'h-11 px-4'
+            className={`flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-gray-200 bg-white/95 text-sm font-semibold text-gray-800 shadow-[0_4px_12px_rgba(0,0,0,0.08)] backdrop-blur-xl transition-all hover:bg-gray-50 hover:text-blue-600 active:scale-95 ${
+              metrics.isPhoneLayout ? 'w-11 px-0' : 'px-4'
             }`}
           >
             <GraduationCap className="h-5 w-5 text-blue-600" />
-            {!metrics.isPhoneLayout && <span className="text-sm font-semibold">Tutor AI</span>}
+            {!metrics.isPhoneLayout && <span>Tutor AI</span>}
           </button>
         </div>
       )}
@@ -316,55 +357,62 @@ function BoardSession({
         demo={!!guest}
       />
 
-      {/* 8. Pasek narzędzi tabeli */}
+      {/* 8. Pasek narzędzi tabeli - przy zaznaczonej tabeli */}
       <TableToolbar api={api} selection={tableSelection} />
 
       {/* 9. Ukryty input dla PDF */}
       {!readOnly && <PdfImport api={api} inputRef={pdfInputRef} />}
 
-      {/* 10. Statusy arkusza, limitu elementów i połączenia */}
-      {(sheetState === 'loading' || sheetState === 'error') && (
-        <div
-          role="status"
-          data-testid="sheet-status"
-          className="pointer-events-none absolute bottom-20 left-1/2 z-20 -translate-x-1/2 rounded-lg bg-gray-900/85 px-4 py-2 text-sm text-white shadow"
-        >
-          {sheetState === 'loading' ? 'Wczytywanie arkusza...' : 'Nie udało się wczytać arkusza.'}
-        </div>
-      )}
-      {!readOnly && limit.level !== 'none' && (
-        <div
-          role="status"
-          data-testid="board-element-limit"
-          className="pointer-events-none absolute bottom-28 left-1/2 z-10 -translate-x-1/2 rounded-lg bg-gray-900/85 px-4 py-2 text-sm text-white shadow"
-        >
-          {limit.level === 'full'
-            ? `Tablica osiągnęła limit ${limit.limit} elementów. Usuń coś (gumka działa), aby dodać nowe, albo przejdź na Premium.`
-            : `Tablica się zapełnia: ${limit.count}/${limit.limit} elementów.`}
-        </div>
-      )}
+      {/* 9a. Potwierdzenie czyszczenia tablicy (kosz w pasku narzędzi) */}
+      <ConfirmationModal
+        isOpen={isClearOpen}
+        onClose={closeClearModal}
+        onConfirm={confirmClearCanvas}
+        title="Wyczyścić tablicę?"
+        message="Wszystkie elementy znikną u wszystkich osób na tej tablicy. Możesz to cofnąć przez Ctrl+Z."
+        confirmText="Wyczyść"
+        confirmVariant="destructive"
+      />
+
       {isWaitingForServer && (
         <div className="absolute inset-0 z-10 bg-white/80">
           <BoardLoading label="Synchronizacja tablicy..." />
         </div>
       )}
-      {(authError || isOffline) && (
-        <div
-          role="status"
-          data-testid="board-connection-banner"
-          className="pointer-events-none absolute bottom-16 left-1/2 z-10 -translate-x-1/2 rounded-lg bg-gray-900/85 px-4 py-2 text-sm text-white shadow"
-        >
-          {authError === ACCESS_DENIED
-            ? 'Nie masz już dostępu do tej tablicy.'
-            : authError === SESSION_EXPIRED
-              ? 'Sesja wygasła. Zaloguj się ponownie - zmiany są zapisywane na tym urządzeniu.'
-              : authError === DEMO_EXPIRED
-                ? 'Sesja demo wygasła. Zacznij nową z strony głównej.'
-                : guest
-                  ? 'Brak połączenia z serwerem - tablica działa tylko u Ciebie.'
-                  : 'Brak połączenia - zmiany zapiszą się po powrocie sieci.'}
-        </div>
-      )}
+
+      {/* 10. Statusy limitu, arkusza i połączenia - jeden stos na środku nad dolną krawędzią,
+          kolejne banery stają jeden nad drugim zamiast na sztywnych bottom-* */}
+      <div
+        className="pointer-events-none absolute left-1/2 z-30 flex w-max max-w-[calc(100%-32px)] -translate-x-1/2 flex-col items-center gap-2"
+        style={{ bottom: safeInset(72, 'bottom') }}
+        data-testid="board-status-stack"
+      >
+        {!readOnly && limit.level !== 'none' && (
+          <div role="status" data-testid="board-element-limit" className={STATUS_BANNER}>
+            {limit.level === 'full'
+              ? `Tablica osiągnęła limit ${limit.limit} elementów. Usuń coś (gumka działa), aby dodać nowe, albo przejdź na Premium.`
+              : `Tablica się zapełnia: ${limit.count}/${limit.limit} elementów.`}
+          </div>
+        )}
+        {(sheetState === 'loading' || sheetState === 'error') && (
+          <div role="status" data-testid="sheet-status" className={STATUS_BANNER}>
+            {sheetState === 'loading' ? 'Wczytywanie arkusza...' : 'Nie udało się wczytać arkusza.'}
+          </div>
+        )}
+        {(authError || isOffline) && (
+          <div role="status" data-testid="board-connection-banner" className={STATUS_BANNER}>
+            {authError === ACCESS_DENIED
+              ? 'Nie masz już dostępu do tej tablicy.'
+              : authError === SESSION_EXPIRED
+                ? 'Sesja wygasła. Zaloguj się ponownie - zmiany są zapisywane na tym urządzeniu.'
+                : authError === DEMO_EXPIRED
+                  ? 'Sesja demo wygasła. Zacznij nową z strony głównej.'
+                  : guest
+                    ? 'Brak połączenia z serwerem - tablica działa tylko u Ciebie.'
+                    : 'Brak połączenia - zmiany zapiszą się po powrocie sieci.'}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
