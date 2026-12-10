@@ -4,7 +4,7 @@ Miejsce na realne buble znalezione w czasie pracy/testów (nie mylić z `docs/mi
 
 Format wpisu: co się dzieje, jak to odtworzyć, co naprawdę się dzieje pod spodem (root cause), jak groźne, opcje naprawy. Priorytet ustawiany ręcznie — wysoki/średni/niski.
 
-**Uwaga (21.09.2026, uzupełniona 10.11.2026):** wpisy #1–#3 dotyczą dawnej ścieżki **legacy** synchronizacji elementów tablicy (Supabase Broadcast + `board_elements`). Na `release/baseline` tej ścieżki już nie ma: elementy w obu silnikach idą przez Yjs/Hocuspocus (`architecture/pipelines.md` §2b), tabela `board_elements` jest usunięta (migracja `d315e28cb69c`), a flaga `NEXT_PUBLIC_WHITEBOARD_YJS` nie istnieje w kodzie. Wpisy #1–#3 są więc historyczne (opisują kod, którego nie ma) i zostają do czasu **etapu F** (usunięcie starego silnika, `migration-status.md`) — wtedy do skasowania, nie do naprawy. Nowe wpisy od #8 niżej (audyt 10.11.2026).
+**Uwaga (21.09.2026, uzupełniona 10.11.2026):** wpisy #1–#3 dotyczą dawnej ścieżki **legacy** synchronizacji elementów tablicy (Supabase Broadcast + `board_elements`). Na `release/baseline` tej ścieżki już nie ma: elementy w obu silnikach idą przez Yjs/Hocuspocus (`architecture/pipelines.md` §2b), tabela `board_elements` jest usunięta (migracja `d315e28cb69c`), a flaga `NEXT_PUBLIC_WHITEBOARD_YJS` nie istnieje w kodzie. Wpisy #1–#3 są więc historyczne (opisują kod, którego nie ma) i zostają do czasu **etapu F** (usunięcie starego silnika, `migration-status.md`) — wtedy do skasowania, nie do naprawy. Nowe wpisy od #8 niżej (audyt 10.11.2026); #13–#18 to otwarte punkty układu tablicy Excalidraw po PR #137–#146 (10.12.2026).
 
 ---
 
@@ -385,7 +385,7 @@ Zamiast fallbacku `demo-board`: przekierowanie na `/dashboard` (zalogowany) albo
 
 ## 10. Telefon: nagłówek tablicy Excalidraw nie ma logo ani przycisku powrotu — w demo brak drogi na landing (NAPRAWIONE 10.11.2026)
 
-**Zgłoszone:** 10.11.2026, audyt `release/baseline`. **Naprawione** tego samego dnia (commit `3a15d49`): w gałęzi phone lewa karta ma kompaktowy przycisk z logo (`data-testid="header-home-button"`, prowadzi do `homeHref`) obok przycisku sidebara. Zweryfikowane vitest + typecheck; bez osobnego testu e2e (do dopisania w `demo.spec.ts`/`board-engine.mobile.spec.ts`). Opis pierwotny poniżej.
+**Zgłoszone:** 10.11.2026, audyt `release/baseline`. **Naprawione** tego samego dnia (commit `3a15d49`): w gałęzi phone lewa karta ma kompaktowy przycisk z logo (`data-testid="header-home-button"`, prowadzi do `homeHref`) obok przycisku sidebara. Zweryfikowane vitest + typecheck; bez osobnego testu e2e (do dopisania w `demo.spec.ts`/`board-engine.mobile.spec.ts`). Od #146 (10.12.2026) lewa karta jest w osobnym pliku `board-engine/components/header-left-card.tsx` (przycisk `header-home-button` tam), numery linii niżej są nieaktualne. Opis pierwotny poniżej.
 
 ### Co się dzieje
 
@@ -430,6 +430,115 @@ Użytkownik klika „Kup” i trafia na zwykłą rejestrację; obietnice z landi
 ### Opcje
 
 Do czasu płatności (Stripe, `roadmap.md`): sekcja z dwoma planami (Free z realnymi limitami, Premium „wkrótce / napisz na kontakt@easylesson.app”) albo ukrycie cennika. Treść do decyzji Patryka.
+
+## 13. Ctrl+K: wyszukiwarka wzorów vs edytor linku Excalidraw (niski priorytet, rozstrzygnięte w #146)
+
+**Zgłoszone:** 10.12.2026, analiza układu tablicy. **Rozstrzygnięte** w #146 (`f0ec5ee`); wpis zostaje, bo skrót zmienia znaczenie zależnie od zaznaczenia.
+
+### Co się dzieje
+
+Ctrl+K w Excalidraw to akcja `hyperlink` (edytor linku zaznaczonego elementu), u nas także „Szukaj wzorów (Ctrl+K)”. Przed #146 skrót łapały dwa listenery (atrapa wyszukiwarki w nagłówku + `SmartSearchBar`), a `stopPropagation` Excalidraw na `document` nie zatrzymywał listenera wyszukiwarki (React w Next App Router też słucha na `document`) — przy zaznaczonym elemencie otwierały się oba. Teraz jest jeden listener w `SmartSearchBar` z filtrem `shouldHandleShortcut` = `!isExcalidrawLinkShortcut(...)` (`board-engine/panels/board-panels.tsx`): fokus w `.excalidraw`, poza polem tekstowym, i dokładnie jeden zaznaczony element → skrót dostaje Excalidraw; w każdym innym przypadku otwiera się wyszukiwarka.
+
+### Jak groźne
+
+Nic się nie psuje. Użytkownik z jednym zaznaczonym elementem, który chce szukać wzoru, dostaje edytor linku; podpowiedź „Ctrl+K” w wyszukiwarce tego nie mówi.
+
+### Opcje
+
+Zostawić (tak jak Excalidraw) albo dopisać w podpowiedzi „Esc, potem Ctrl+K”. Bez zmian w kodzie do decyzji Patryka.
+
+## 14. Siatka tablicy Excalidraw bez osi i bez „zeszytu” (średni priorytet, różnica względem starej tablicy)
+
+**Zgłoszone:** 10.12.2026, analiza układu tablicy.
+
+### Co się dzieje
+
+Ustawienie tablicy `grid_visible` („Siatka i osie na tle tablicy.” w `whiteboard/components/panels/board-settings-panel.tsx`) na Excalidraw włącza tylko natywną siatkę (`gridModeEnabled={gridVisible}` w `board-engine/components/excalidraw-board.tsx`). Stary silnik rysował siatkę kartezjańską z osiami X/Y, podziałką i punktem (0,0) (`whiteboard/components/canvas/grid.tsx`, `drawGrid`). Na Excalidraw nie ma osi ani siatki w kratkę „jak w zeszycie”; opis ustawienia obiecuje osie.
+
+### Jak groźne
+
+Dla matematyki (wykresy, układ współrzędnych na lekcji) to brak funkcji ze starej tablicy; dane nie są zagrożone.
+
+### Opcje
+
+Osie jako tło rysowane pod sceną (Excalidraw nie ma API na własne tło płótna - do sprawdzenia: warstwa pod `canvas` przeliczana ze `scrollX/scrollY/zoom`, jak pasek tabeli w `elements/table-anchor.ts`) albo zablokowany element-tło. Do czasu decyzji: poprawić opis ustawienia na Excalidraw.
+
+## 15. Tab w zaznaczonej komórce tabeli przechodzi do przycisków UI, a nie do następnej komórki (niski priorytet, nowa funkcja)
+
+**Zgłoszone:** 10.12.2026 (#140, poza zakresem tamtego PR).
+
+### Co się dzieje
+
+Zaznaczona tabela/komórka + Tab → przeglądarka przenosi fokus na kolejne przyciski interfejsu. W `board-engine/elements/` (`table.ts`, `table-toolbar.tsx`) nie ma obsługi klawisza Tab - komórka to natywna etykieta prostokąta Excalidraw, więc nawigacja jak w arkuszu nie istnieje. Po #140 Tab nie przewija już płótna (stopka `display: none`, `.excalidraw { overflow: clip }`), więc zostaje tylko brak oczekiwanego zachowania.
+
+### Jak groźne
+
+Niewygodne przy wypełnianiu tabeli z klawiatury; nic się nie psuje.
+
+### Opcje
+
+Listener Tab/Shift+Tab przy zaznaczonej komórce (`customData.kind === 'table-cell'`): zaznacz następną/poprzednią komórkę po `row`/`col` i wejdź w edycję etykiety. Osobny PR z testem.
+
+## 16. Podświetlenie dodawania do ramki (frame) w kolorze Excalidraw, nie EasyLesson (niski priorytet, ograniczenie biblioteki)
+
+**Zgłoszone:** 10.12.2026 (#142).
+
+### Co się dzieje
+
+Akcent tablicy jest niebieski (decyzja Patryka 10.12.2026, zmienne `--color-primary*` w `board-engine/components/excalidraw-theme.css`), ale podświetlenie elementów dodawanych do ramki Excalidraw rysuje na sztywno `rgb(0,118,255)` - nie czyta zmiennej CSS.
+
+### Jak groźne
+
+Kosmetyka: drugi, nieco inny niebieski.
+
+### Opcje
+
+Nic po naszej stronie (CSS go nie dosięga). Sprawdzić przy podbiciu Excalidraw powyżej 0.18.1 albo zgłosić upstream.
+
+## 17. Ciemny motyw tablicy Excalidraw nieskórowany - wyłączony (niski priorytet, świadome)
+
+**Zgłoszone:** 10.12.2026, analiza układu tablicy.
+
+### Co się dzieje
+
+`UIOptions.canvasActions.toggleTheme: false` (`board-engine/components/excalidraw-board.tsx`), a kolory EasyLesson w `excalidraw-theme.css` są tylko dla `:not(.theme--dark)`. Nasze panele (nagłówek, szyna, zoom, panele) mają wyłącznie jasne tokeny.
+
+### Jak groźne
+
+Brak trybu ciemnego na tablicy; nic się nie psuje.
+
+### Opcje
+
+Gdy będzie potrzebny: tokeny ciemne dla naszych kart + nadpisania `.theme--dark`, potem włączyć `toggleTheme`.
+
+## 18. Osoby online w nagłówku tylko z awareness: inicjały zamiast zdjęć, jedna osoba w dwóch kartach = dwa awatary (niski priorytet)
+
+**Zgłoszone:** 10.12.2026 (#146).
+
+### Co się dzieje
+
+Stos awatarów (`board-engine/components/header-right-card.tsx`, `useBoardPresence`) czyta `appState.collaborators`, który zasila awareness Hocuspocusa (`yjs/awareness-collaborators.ts`). Stan awareness ma tylko `user: { name, color }`, a kluczem jest `clientID` połączenia, nie id użytkownika. Skutki: zamiast zdjęcia profilowego inicjały w kolorze kursora; ta sama osoba w dwóch kartach/urządzeniach to dwa awatary; w wąskim nagłówku (< 900 px) widać tylko „+N”. Lista pokazuje tylko połączonych teraz, nie członków tablicy.
+
+### Jak groźne
+
+Kosmetyka / mylące przy wielu kartach; nie dotyka danych.
+
+### Opcje
+
+Dopisać do stanu awareness `userId` i `avatarUrl` (`excalidraw-board.tsx`, `awareness.setLocalState(me)`, typ `LocalAwarenessState`) i grupować po `userId` w `presenceFrom`. Bez zmian w `whiteboard-sync`.
+
+## Naprawione (10.12.2026, układ tablicy Excalidraw, PR #137–#146 na `release/baseline`)
+
+Krótkie wpisy — pełny opis w PR-ach i `architecture/ADR-silnik-tablicy.md` („Poprawka 10.12.2026”).
+
+- **Panel właściwości (kolor, grubość, przezroczystość) niedostępny** — CSS chował całe `.App-menu_top` (#137); da się go schować i przywrócić strzałką przy aktywnym narzędziu (#138, #139).
+- **Nagłówek: lewa karta, wyszukiwarka i prawa karta nachodziły na siebie** na węższym ekranie; ikona „Udostępnij” nad napisem (#138, układ siatki dopracowany w #146).
+- **Tab przewijał płótno o ~10 000 px** (fokus na ukrytym przycisku zoomu natywnej stopki) (#140).
+- **Zoom z przycisków przybliżał od lewego górnego rogu** zamiast od środka widoku (#141).
+- **„Wyczyść tablicę” czyściło tylko lokalnie** (`api.resetScene()`): inni nic nie widzieli, po F5 elementy wracały — teraz tombstony przez Y.Doc (#143).
+- **Pasek tabeli wisiał pod nagłówkiem, daleko od tabeli** — teraz przy zaznaczonej tabeli (#144).
+- **Szyna narzędzi wchodziła na nagłówek przy niskim oknie; cofnij/ponów z szyny nie działało** (martwy fallback `KeyboardEvent`) (#145).
+- **Dwie wyszukiwarki (atrapa + prawdziwa) i dwa listenery Ctrl+K; zdublowane „Kopiuj link” i „Zmień wersję” w lewej karcie** (#146, patrz #13).
 
 ## Naprawione (10.11.2026, audyt przed BASELINE na `release/baseline`)
 

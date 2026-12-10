@@ -1,7 +1,8 @@
 # ADR: silnik tablicy — własny vs Excalidraw vs tldraw (+ plan płatności)
 
 **Data:** 22.09.2026
-**Status:** **zaakceptowany 01.10.2026 - Opcja 2 (Excalidraw)**, patrz sekcja „Decyzja 01.10.2026” na końcu.
+**Status:** **zaakceptowany 01.10.2026 - Opcja 2 (Excalidraw)**, patrz sekcja „Decyzja 01.10.2026” na końcu;
+pkt 4 (wygląd, „własny pasek - nie teraz”) zmieniony - sekcja „Poprawka 10.12.2026 - układ tablicy”.
 (Pierwotnie: propozycja do decyzji Patryka i Bartka, 22.09.2026.)
 **Baza pomiarów:** `origin/main@18d7f52` (merge PR #63). Liczby z `git ls-files | xargs wc -l`,
 nie z dokumentacji. Fakty o bibliotekach sprawdzone w sieci 22.09.2026 — linki przy każdym.
@@ -404,6 +405,7 @@ ADR zaakceptowany przez Patryka: **Opcja 2 — Excalidraw**. Prototyp #72 sprawd
 3. **Zaznaczanie po obrysie** akceptowane; kształty domyślnie z lekkim wypełnieniem (klik w środek zaznacza).
 4. **Wygląd:** płótno Excalidraw w kolorach EasyLesson (zmienne CSS na `.excalidraw`), nasze panele (nagłówek, sidebar,
    ustawienia, SmartSearch, kalkulator, czat) dookoła. Własny pasek narzędzi — nie teraz.
+   _(Nieaktualne od PR #123 - patrz „Poprawka 10.12.2026 - układ tablicy” niżej.)_
 5. **Wykres f(x):** statyczny SVG edytowany z panelu (jak w prototypie).
 6. **Wdrożenie za flagą** `NEXT_PUBLIC_WHITEBOARD_ENGINE=excalidraw` (domyślnie stary silnik). Stary kod znika dopiero po tygodniu
    lekcji bez regresji (etap F).
@@ -417,6 +419,7 @@ Bezpieczeństwo `whiteboard-sync` (rola viewer na serwerze, zapis `/doc` kluczem
 Panele i nakładki starego silnika (`features/whiteboard`, montowane w `whiteboard-canvas.tsx`) i ich los w board-engine.
 Panele board-engine: `src/_new/features/board-engine/panels/` - przyciski w slocie `topRightExtra` Excalidraw
 (prawy górny róg / pływające nad stopką na telefonie), okna na warstwie nad płótnem (`PanelLayer`).
+_(Stan z 12.10.2026. Slot `topRightExtra` usunięty w #143; gdzie są przyciski dziś - „Poprawka 10.12.2026” niżej.)_
 
 | Panel starego silnika | Etap | Uwagi |
 | --- | --- | --- |
@@ -432,9 +435,16 @@ Panele board-engine: `src/_new/features/board-engine/panels/` - przyciski w sloc
 | Notatka MD, tabela, PDF, upload obrazów | B2 | ustalenia 1-2 wyżej |
 | `toolbar_visible` | decyzja | pasek to pasek Excalidraw ("własny pasek - nie teraz") |
 
+_Nieaktualne wiersze „Pasek narzędzi, zoom…” i `toolbar_visible`: od #123 pasek i zoom są nasze, `toolbar_visible`
+chowa naszą szynę od audytu 09.11.2026 (3a15d49); osoby online (#146) i „Rozmowa” (Daily) są w prawej karcie
+nagłówka (`header-right-card.tsx`).
+Szczegóły - „Poprawka 10.12.2026” niżej._
+
 ## Etap B2 - elementy EasyLesson przy Excalidraw (12.10.2026)
 
 Kod: `src/_new/features/board-engine/elements/`, przyciski wstawiania w slocie `topRightExtra` (tylko z prawem edycji).
+_(Od #123 przyciski wstawiania są w pionowej szynie narzędzi, przy niskim oknie w menu „Więcej”; mini-pasek tabeli
+od #144 stoi przy zaznaczonej tabeli - „Poprawka 10.12.2026” niżej.)_
 
 - **Notatka Markdown + KaTeX** (`elements/note.tsx`): element `embeddable` z linkiem `easylesson:note`
   (wpuszczany przez `validateEmbeddable`; inne linki - domyślna lista Excalidraw), treść w `customData.content`,
@@ -469,3 +479,42 @@ Kod: `src/_new/features/board-engine/elements/`, przyciski wstawiania w slocie `
 - Dashboard: karta arkusza -> nowa tablica z `?arkusz=<folder>` -> board-engine wstawia arkusz raz (strona pod stroną,
   grupa), po synchronizacji sceny z serwerem; potem `?arkusz=` znika z adresu. Przy wyłączonej fladze Excalidraw karty
   arkuszy są wyszarzone ("Dostępne w nowej tablicy") - stary silnik parametr ignorował.
+
+## Poprawka 10.12.2026 - układ tablicy (pkt 4 decyzji i tabela B1)
+
+Pkt 4 decyzji („Własny pasek narzędzi — nie teraz”) i wiersze tabeli B1 o pasku/zoomie i `toolbar_visible` są
+nieaktualne; zostają wyżej jako historia. Stan w kodzie (`release/baseline`, PR #123 i #137–#146,
+`src/_new/features/board-engine/components/`):
+
+- **Własny układ dookoła płótna (#123):** nagłówek (`excalidraw-header.tsx`), pionowa szyna narzędzi
+  (`excalidraw-vertical-toolbar.tsx`), zoom (`excalidraw-zoom-controls.tsx`), pływający przycisk Tutor AI w prawym
+  dolnym rogu tablicy. Później: karty nagłówka wydzielone do `header-left-card.tsx` / `header-right-card.tsx` (#146),
+  części szyny do `excalidraw-toolbar-parts.tsx` (#145); `toolbar_visible` chowa naszą szynę od 3a15d49
+  (09.11.2026, bezpośrednio na `release/baseline`). Slot `topRightExtra` usunięty (#143).
+- **Natywne UI Excalidraw schowane CSS-em** (`excalidraw-theme.css`): pasek kształtów, prawy górny róg, menu główne
+  i stopka (zoom, cofnij/ponów). Stopka ma `display: none`, a nie przesunięcie poza widok: Excalidraw daje przyciskom
+  `visibility: visible`, więc Tab łapał fokus na ukrytym zoomie i przewijał płótno o ~10 000 px (#140); do tego
+  `.excalidraw { overflow: clip }`.
+- **Natywny panel właściwości zostaje** (kolor, grubość, przezroczystość, warstwy) - jedyna widoczna część
+  `.App-menu_top`, na prawo od szyny, pod nagłówkiem (#137). Excalidraw 0.18 nie umie go chować (`UIOptions`
+  sprawdzone), więc `properties-panel-toggle.tsx`: „Schowaj” w rogu panelu, po schowaniu strzałka „›” przy aktywnym
+  narzędziu szyny (`aria-pressed`), wybór w localStorage (#138, #139).
+- **Tryb „mobile” Excalidraw** (edytor < 730 px, np. wysunięty panel tablic na laptopie; wyłączyć się go nie da):
+  panel właściwości siedzi w `.App-bottom-bar` i jest widoczny tylko przy `openMenu = 'shape'` - komponent ustawia to
+  przez API, CSS stawia panel w tym samym miejscu co na desktopie (#138).
+- **Jedna wyszukiwarka:** prawdziwy `SmartSearchBar` renderowany portalem w środkową kolumnę siatki nagłówka, prop
+  `fit` (wymiary od kolumny, nie od okna; < 200 px - kółko). Jeden listener Ctrl+K; przy jednym zaznaczonym elemencie
+  skrót zostaje dla edytora linku Excalidraw (#146).
+- **Pasek tabeli przy tabeli:** nad zaznaczoną tabelą, pod nią albo obok panelu, gdy brak miejsca; pozycja ze
+  `scrollX/scrollY/zoom` (`elements/table-anchor.ts`) - Excalidraw nie ma API menu przy elemencie (#144).
+- **Wyczyść tablicę** = `clearBoard(api)`: tombstony (`isDeleted`, podbita wersja) przez `updateScene` z
+  `CaptureUpdateAction.IMMEDIATELY` - idą do Y.Doc jak każda zmiana, jeden krok Ctrl+Z. `api.resetScene()` czyściło
+  tylko lokalnie, po F5 elementy wracały (#143).
+- **Cofnij/ponów z szyny** klika ukryte natywne przyciski Excalidraw (z nich też stan wyszarzenia): `api.history`
+  w 0.18.1 ma tylko `clear()`, a syntetyczny Ctrl+Z nie dochodzi do listenera Excalidraw (#145).
+- **Zoom z przycisków** kotwiczony w środku widoku, zakres jak w Excalidraw do 3000% (#141).
+- **Akcent niebieski** (decyzja Patryka 10.12.2026): `--color-primary*` = rodzina blue-600, zaznaczenie `#3b82f6`,
+  wyspy Excalidraw w tokenach kart EasyLesson, tylko jasny motyw (#142). Podświetlenie ramki (frame) Excalidraw ma
+  na sztywno `rgb(0,118,255)` - nie da się go przekolorować.
+
+Otwarte punkty układu: `docs/known-issues.md` #13–#18.

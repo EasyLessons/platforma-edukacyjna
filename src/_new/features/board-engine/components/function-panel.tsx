@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * Mały panel "Wykres funkcji" renderowany przez `renderTopRightUI` Excalidraw.
+ * Mały panel "Wykres funkcji" - okno nad płótnem (excalidraw-board.tsx, placement 'floating'),
+ * otwierane przyciskiem f(x) w pionowym pasku narzędzi.
  * Tryb "dodaj" (brak zaznaczenia) albo "edytuj" (zaznaczony jeden wykres).
  */
 

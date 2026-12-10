@@ -160,9 +160,9 @@ export async function selectTool(page: Page, title: RegExp) {
 }
 
 /**
- * W oknie niższym niż 760 px (Playwright "Desktop Chrome" = 1280x720) pasek chowa notatkę,
- * tabelę, PDF, kalkulator i szablony do menu "Więcej" (vertical-toolbar-more). Otwiera je,
- * jeśli jest; na wysokim ekranie nic nie robi.
+ * W oknie niższym niż 815 px (próg COMPACT_HEIGHT w excalidraw-toolbar-parts.tsx; Playwright
+ * "Desktop Chrome" = 1280x720) pasek chowa notatkę, tabelę, PDF i kalkulator do menu "Więcej"
+ * (vertical-toolbar-more). Otwiera je, jeśli jest; na wysokim ekranie nic nie robi.
  */
 export async function openToolbarMore(page: Page) {
   const more = page.getByTestId('vertical-toolbar-more').filter({ visible: true });

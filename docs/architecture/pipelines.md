@@ -336,8 +336,8 @@ User dołącza do tablicy → VoiceChatProvider (src/_new/features/voice-chat/Vo
 ```
 Strona tablicy (src/app/(whiteboard)/whiteboard/page.tsx) → DailyCallProvider boardId wokół OBU silników
   (tylko liczbowe id tablicy; demo i gość nie mają providera, więc przycisk się nie renderuje)
-  → przycisk "Rozmowa" (CallButton): stary silnik - pasek online-users.tsx; Excalidraw - slot topRightExtra
-    w board-engine (prawy górny róg, na telefonie pływający przycisk nad stopką; także dla viewera)
+  → przycisk "Rozmowa" (CallButton): stary silnik - pasek online-users.tsx; Excalidraw - prawa karta nagłówka
+    (board-engine/components/header-right-card.tsx; w wąskim nagłówku sama ikona; także dla viewera)
   → klik → test wsparcia przeglądarki (voice-chat/mediaSupport: https, mediaDevices, przeglądarka w aplikacji)
   → POST /api/v1/whiteboard/{id}/call (apiClient) → { room_url, token, expires_at }   (backend: 5a)
       front: room_url musi być https://<konto>.daily.co/... (callApi.isDailyRoomUrl) - inny adres = błąd, bez ramki

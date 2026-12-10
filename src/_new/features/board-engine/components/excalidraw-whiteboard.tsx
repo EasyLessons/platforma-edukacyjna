@@ -4,8 +4,9 @@
  * Tablica Excalidraw gotowa do wstawienia na stronę (/whiteboard, /demo).
  *
  * Spina: tożsamość (zalogowany user albo gość demo) + połączenie (use-board-connection)
- * + `ExcalidrawBoard` ładowany przez `next/dynamic` z `ssr: false`. Nagłówek, sidebar
- * i ustawienia tablicy zostają na stronie, dookoła tego komponentu.
+ * + `ExcalidrawBoard` ładowany przez `next/dynamic` z `ssr: false` + układ dookoła płótna
+ * (nagłówek, szyna narzędzi, zoom, panel właściwości, panele, pasek tabeli, Tutor AI).
+ * Sidebar i okno ustawień tablicy zostają na stronie, dookoła tego komponentu.
  */
 
 import dynamic from 'next/dynamic';
