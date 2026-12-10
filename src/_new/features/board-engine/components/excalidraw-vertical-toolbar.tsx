@@ -12,6 +12,9 @@
  *   biblioteka | cofnij, ponów | kosz.
  *
  * Skróty klawiszowe Excalidraw działają i synchronizują podświetlenie na pasku przez api.onChange.
+ * Desktop: szyna wyśrodkowana między nagłówkiem a zoomem; telefon: pod kartami nagłówka,
+ * przewijana. Szerokość zewnętrzna max 50 px - panel właściwości (properties-panel-toggle.tsx)
+ * stoi na left 74 px. Klocki, hook cofnij/ponów i pozycja: excalidraw-toolbar-parts.tsx.
  * ============================================================================
  */
 
@@ -22,11 +25,6 @@ import {
   Hand,
   Pen,
   Type,
-  Square,
-  Circle,
-  Diamond,
-  MoveUpRight,
-  Minus,
   TrendingUp,
   Image as ImageIcon,
   Eraser,
@@ -37,12 +35,27 @@ import {
   Undo,
   Redo,
   Trash2,
-  ChevronRight,
   MoreVertical,
 } from 'lucide-react';
-import { Tooltip } from '@/_new/shared/ui/tooltip';
+import { useWhiteboardUiMetrics } from '@/_new/features/whiteboard/hooks/use-whiteboard-ui-metrics';
+import {
+  type ExcalidrawShapeType,
+  type GroupAction,
+  RAIL_SURFACE,
+  ToolbarButton,
+  MoreMenuItem,
+  Divider,
+  RailPopup,
+  ShapeMenuItems,
+  ShapeTriggerButton,
+  isShapeTool,
+  railDensity,
+  railPositionStyle,
+  useNativeHistory,
+  useDismissPopup,
+} from './excalidraw-toolbar-parts';
 
-export type ExcalidrawShapeType = 'rectangle' | 'ellipse' | 'diamond' | 'arrow' | 'line';
+type RailMenu = 'shapes' | 'more';
 
 interface ExcalidrawVerticalToolbarProps {
   api: ExcalidrawImperativeAPI | null;
@@ -58,19 +71,6 @@ interface ExcalidrawVerticalToolbarProps {
   onClearCanvas?: () => void;
 }
 
-const SHAPE_CONFIG: Record<
-  ExcalidrawShapeType,
-  { label: string; icon: React.ComponentType<{ className?: string }>; shortcut: string }
-> = {
-  rectangle: { label: 'Prostokąt (R lub 2)', icon: Square, shortcut: 'R' },
-  diamond: { label: 'Romb (D lub 3)', icon: Diamond, shortcut: 'D' },
-  ellipse: { label: 'Elipsa (O lub 4)', icon: Circle, shortcut: 'O' },
-  arrow: { label: 'Strzałka (A lub 5)', icon: MoveUpRight, shortcut: 'A' },
-  line: { label: 'Linia (L lub 6)', icon: Minus, shortcut: 'L' },
-};
-
-const SHAPES_LIST: ExcalidrawShapeType[] = ['rectangle', 'ellipse', 'diamond', 'arrow', 'line'];
-
 export function ExcalidrawVerticalToolbar({
   api,
   readOnly = false,
@@ -85,57 +85,55 @@ export function ExcalidrawVerticalToolbar({
 }: ExcalidrawVerticalToolbarProps) {
   const [activeTool, setActiveTool] = useState<string>('selection');
   const [selectedShape, setSelectedShape] = useState<ExcalidrawShapeType>('rectangle');
-  const [isShapeMenuOpen, setIsShapeMenuOpen] = useState(false);
-  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
-  const [viewportHeight, setViewportHeight] = useState(900);
-  const shapeMenuRef = useRef<HTMLDivElement>(null);
-  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [openMenu, setOpenMenu] = useState<RailMenu | null>(null);
+  const [menuTop, setMenuTop] = useState(0);
+  const asideRef = useRef<HTMLElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const shapeTriggerRef = useRef<HTMLDivElement>(null);
+  const moreTriggerRef = useRef<HTMLDivElement>(null);
 
-  // Śledzenie wysokości okna dla responsywnego menu "Więcej"
-  useEffect(() => {
-    const updateHeight = () => setViewportHeight(window.innerHeight);
-    updateHeight();
-    window.addEventListener('resize', updateHeight);
-    return () => window.removeEventListener('resize', updateHeight);
-  }, []);
+  const { windowHeight, isPhoneLayout, isPhonePortrait } = useWhiteboardUiMetrics();
+  const { isCompactHeight, needsScroll } = railDensity(windowHeight, isPhoneLayout);
 
-  const isCompactHeight = viewportHeight < 760;
+  // Undo/redo state and actions come from Excalidraw's own (hidden) buttons
+  const history = useNativeHistory(api, asideRef, readOnly);
 
-  // Synchronizacja aktywnego narzędzia z Excalidraw (w tym skróty klawiszowe R, P, E, H itd.)
+  // Active tool (incl. shortcuts R, P, E, H...) follows Excalidraw via onChange
   useEffect(() => {
     if (!api) return;
-
-    const updateActiveTool = () => {
+    const update = () => {
       try {
-        const state = api.getAppState();
-        const toolType = state.activeTool.type;
+        const toolType = api.getAppState().activeTool.type;
         setActiveTool(toolType);
-
-        if (SHAPES_LIST.includes(toolType as ExcalidrawShapeType)) {
-          setSelectedShape(toolType as ExcalidrawShapeType);
-        }
+        if (isShapeTool(toolType)) setSelectedShape(toolType);
       } catch {
         // api mogło być w trakcie inicjalizacji
       }
     };
-
-    updateActiveTool();
-    const unsubscribe = api.onChange(updateActiveTool);
-    return unsubscribe;
+    update();
+    return api.onChange(update);
   }, [api]);
 
-  // Obsługa kliknięć poza menu kształtów / menu więcej
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (shapeMenuRef.current && !shapeMenuRef.current.contains(e.target as Node)) {
-        setIsShapeMenuOpen(false);
-      }
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
-        setIsMoreMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+  // Close the open popup on outside click, window resize or rail scroll
+  const closeMenu = useCallback(() => setOpenMenu(null), []);
+  useDismissPopup(
+    openMenu !== null,
+    popupRef,
+    openMenu === 'shapes' ? shapeTriggerRef : moreTriggerRef,
+    scrollRef,
+    closeMenu
+  );
+
+  const toggleMenu = useCallback((menu: RailMenu, trigger: HTMLElement | null) => {
+    const aside = asideRef.current;
+    if (aside && trigger) {
+      // Popup top relative to the <aside> padding box, aligned with its trigger
+      setMenuTop(
+        trigger.getBoundingClientRect().top - aside.getBoundingClientRect().top - aside.clientTop
+      );
+    }
+    setOpenMenu((prev) => (prev === menu ? null : menu));
   }, []);
 
   const selectTool = useCallback(
@@ -151,50 +149,65 @@ export function ExcalidrawVerticalToolbar({
     (shape: ExcalidrawShapeType) => {
       setSelectedShape(shape);
       selectTool(shape);
-      setIsShapeMenuOpen(false);
+      setOpenMenu(null);
     },
     [selectTool]
   );
 
-  const handleUndo = useCallback(() => {
-    if (readOnly) return;
-    // Wywołanie undo przez natywny przycisk lub dispatch zdarzenia Ctrl+Z
-    const undoButton = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="Cofnij"], .layer-ui__wrapper__footer-left button[aria-label*="Cofnij"]'
-    );
-    if (undoButton && !undoButton.disabled) {
-      undoButton.click();
-    } else {
-      document.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })
-      );
-    }
-  }, [readOnly]);
+  // Group 2: on the rail when the window is tall enough, otherwise in the "Więcej" popup
+  const groupActions: GroupAction[] = [
+    {
+      icon: StickyNote,
+      title: 'Wstaw notatkę',
+      label: 'Notatka',
+      testId: 'element-insert-note',
+      editOnly: true,
+      run: onInsertNote,
+    },
+    {
+      icon: TableIcon,
+      title: 'Wstaw tabelę',
+      label: 'Tabela',
+      testId: 'element-insert-table',
+      editOnly: true,
+      run: onInsertTable,
+    },
+    {
+      icon: FileText,
+      title: 'Wstaw PDF',
+      label: 'Wstaw PDF',
+      testId: 'element-insert-pdf',
+      editOnly: true,
+      run: onInsertPdf,
+    },
+    {
+      icon: Calculator,
+      title: 'Kalkulator',
+      label: 'Kalkulator',
+      testId: 'panel-toggle-calculator',
+      active: isCalculatorOpen,
+      run: onToggleCalculator,
+    },
+  ].filter((action) => !readOnly || !action.editOnly);
 
-  const handleRedo = useCallback(() => {
-    if (readOnly) return;
-    const redoButton = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="Przywróć"], .layer-ui__wrapper__footer-left button[aria-label*="Przywróć"]'
-    );
-    if (redoButton && !redoButton.disabled) {
-      redoButton.click();
-    } else {
-      document.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true })
-      );
-    }
-  }, [readOnly]);
-
-  const ShapeIcon = SHAPE_CONFIG[selectedShape].icon;
-  const isShapeActive = SHAPES_LIST.includes(activeTool as ExcalidrawShapeType);
+  const isShapeActive = isShapeTool(activeTool);
 
   return (
     <aside
+      ref={asideRef}
       aria-label="Pasek narzędzi tablicy"
-      className="absolute left-4 top-1/2 -translate-y-1/2 z-40 pointer-events-auto"
+      className={`absolute z-40 pointer-events-auto flex flex-col select-none ${RAIL_SURFACE}`}
+      style={railPositionStyle(isPhoneLayout, isPhonePortrait)}
       data-testid="excalidraw-vertical-toolbar"
+      data-compact={isCompactHeight ? 'true' : 'false'}
     >
-      <div className="bg-white rounded-xl shadow-lg border border-gray-200 p-1.5 flex flex-col items-center gap-1 select-none">
+      <div
+        ref={scrollRef}
+        className={`flex min-h-0 flex-col items-center ${
+          isCompactHeight ? 'p-1.5 gap-1' : 'p-2 gap-1.5'
+        } ${needsScroll ? 'overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar' : ''}`}
+        data-testid="vertical-toolbar-scroll"
+      >
         {/* 1. Kursor (Selection) */}
         <ToolbarButton
           icon={MousePointer2}
@@ -234,68 +247,19 @@ export function ExcalidrawVerticalToolbar({
               onClick={() => selectTool('text')}
             />
 
-            {/* 5. Kształty – rozwijany przycisk */}
-            <div className="relative" ref={shapeMenuRef}>
-              <Tooltip content={`Kształt: ${SHAPE_CONFIG[selectedShape].label}`} position="right">
-                <div className="relative group">
-                  <button
-                    type="button"
-                    data-testid="vertical-toolbar-shapes"
-                    onClick={() => {
-                      if (isShapeActive) {
-                        setIsShapeMenuOpen((prev) => !prev);
-                      } else {
-                        selectTool(selectedShape);
-                      }
-                    }}
-                    aria-label={`Kształt: ${SHAPE_CONFIG[selectedShape].label}`}
-                    className={`relative p-1.5 rounded-md transition-colors flex items-center justify-center cursor-pointer ${
-                      isShapeActive
-                        ? 'bg-blue-500/20 text-blue-600'
-                        : 'text-gray-700 hover:bg-gray-100'
-                    }`}
-                  >
-                    <ShapeIcon className="w-5 h-5" />
-                    <span
-                      data-testid="vertical-toolbar-shapes-menu"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setIsShapeMenuOpen((prev) => !prev);
-                      }}
-                      className="absolute bottom-0 right-0 w-2 h-2 flex items-center justify-center text-[8px] opacity-60 group-hover:opacity-100"
-                    >
-                      ▾
-                    </span>
-                  </button>
-                </div>
-              </Tooltip>
-
-              {/* Popup wyboru kształtu */}
-              {isShapeMenuOpen && (
-                <div className="absolute left-12 top-0 z-50 bg-white rounded-xl shadow-xl border border-gray-200 p-1 flex flex-col gap-1 min-w-[150px] animate-in fade-in duration-100">
-                  {SHAPES_LIST.map((shape) => {
-                    const conf = SHAPE_CONFIG[shape];
-                    const Icon = conf.icon;
-                    const isSelected =
-                      activeTool === shape || (isShapeActive && selectedShape === shape);
-                    return (
-                      <button
-                        key={shape}
-                        type="button"
-                        onClick={() => selectShape(shape)}
-                        className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                          isSelected
-                            ? 'bg-blue-50 text-blue-700 font-semibold'
-                            : 'text-gray-700 hover:bg-gray-100'
-                        }`}
-                      >
-                        <Icon className="w-4 h-4" />
-                        <span>{conf.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+            {/* 5. Kształty – rozwijany przycisk (popup renderowany przy <aside>, niżej) */}
+            <div className="shrink-0" ref={shapeTriggerRef}>
+              <ShapeTriggerButton
+                shape={selectedShape}
+                active={isShapeActive}
+                expanded={openMenu === 'shapes'}
+                onClick={() =>
+                  isShapeActive
+                    ? toggleMenu('shapes', shapeTriggerRef.current)
+                    : selectTool(selectedShape)
+                }
+                onToggleMenu={() => toggleMenu('shapes', shapeTriggerRef.current)}
+              />
             </div>
 
             {/* 6. f(x) – wykres funkcji */}
@@ -327,103 +291,27 @@ export function ExcalidrawVerticalToolbar({
 
         <Divider />
 
-        {/* Grupa 2: Nasze elementy (w trybie kompaktowym część chowana do menu Więcej) */}
+        {/* Grupa 2: Nasze elementy (w trybie kompaktowym chowane do menu Więcej) */}
         {!isCompactHeight ? (
-          <>
-            {!readOnly && (
-              <>
-                {/* 9. Notatka */}
-                <ToolbarButton
-                  icon={StickyNote}
-                  title="Wstaw notatkę"
-                  active={false}
-                  onClick={() => onInsertNote?.()}
-                  testId="element-insert-note"
-                />
-
-                {/* 10. Tabela */}
-                <ToolbarButton
-                  icon={TableIcon}
-                  title="Wstaw tabelę"
-                  active={false}
-                  onClick={() => onInsertTable?.()}
-                  testId="element-insert-table"
-                />
-
-                {/* 11. PDF */}
-                <ToolbarButton
-                  icon={FileText}
-                  title="Wstaw PDF"
-                  active={false}
-                  onClick={() => onInsertPdf?.()}
-                  testId="element-insert-pdf"
-                />
-              </>
-            )}
-
-            {/* 12. Kalkulator */}
+          groupActions.map((action) => (
             <ToolbarButton
-              icon={Calculator}
-              title="Kalkulator"
-              active={isCalculatorOpen}
-              onClick={() => onToggleCalculator?.()}
-              testId="panel-toggle-calculator"
+              key={action.testId}
+              icon={action.icon}
+              title={action.title}
+              active={action.active}
+              onClick={() => action.run?.()}
+              testId={action.testId}
             />
-          </>
+          ))
         ) : (
-          /* Tryb kompaktowy: menu Więcej */
-          <div className="relative" ref={moreMenuRef}>
+          <div className="shrink-0" ref={moreTriggerRef}>
             <ToolbarButton
               icon={MoreVertical}
               title="Więcej narzędzi"
-              active={isMoreMenuOpen}
-              onClick={() => setIsMoreMenuOpen((v) => !v)}
+              active={openMenu === 'more'}
+              onClick={() => toggleMenu('more', moreTriggerRef.current)}
               testId="vertical-toolbar-more"
             />
-            {isMoreMenuOpen && (
-              <div className="absolute left-12 top-0 z-50 bg-white rounded-xl shadow-xl border border-gray-200 p-1.5 flex flex-col gap-1 min-w-[160px] animate-in fade-in duration-100">
-                {!readOnly && (
-                  <>
-                    <MoreMenuItem
-                      icon={StickyNote}
-                      label="Notatka"
-                      testId="element-insert-note"
-                      onClick={() => {
-                        setIsMoreMenuOpen(false);
-                        onInsertNote?.();
-                      }}
-                    />
-                    <MoreMenuItem
-                      icon={TableIcon}
-                      label="Tabela"
-                      testId="element-insert-table"
-                      onClick={() => {
-                        setIsMoreMenuOpen(false);
-                        onInsertTable?.();
-                      }}
-                    />
-                    <MoreMenuItem
-                      icon={FileText}
-                      label="Wstaw PDF"
-                      testId="element-insert-pdf"
-                      onClick={() => {
-                        setIsMoreMenuOpen(false);
-                        onInsertPdf?.();
-                      }}
-                    />
-                  </>
-                )}
-                <MoreMenuItem
-                  icon={Calculator}
-                  label="Kalkulator"
-                  testId="panel-toggle-calculator"
-                  onClick={() => {
-                    setIsMoreMenuOpen(false);
-                    onToggleCalculator?.();
-                  }}
-                />
-              </div>
-            )}
           </div>
         )}
 
@@ -431,16 +319,25 @@ export function ExcalidrawVerticalToolbar({
           <>
             <Divider />
 
-            {/* 14. Cofnij (Undo) */}
+            {/* 14. Cofnij (Undo) – wyszarzone, gdy Excalidraw nie ma czego cofać */}
             <ToolbarButton
               icon={Undo}
               title="Cofnij (Ctrl+Z)"
               active={false}
-              onClick={handleUndo}
+              disabled={!history.canUndo}
+              onClick={history.undo}
+              testId="vertical-toolbar-undo"
             />
 
             {/* 15. Ponów (Redo) */}
-            <ToolbarButton icon={Redo} title="Ponów (Ctrl+Y)" active={false} onClick={handleRedo} />
+            <ToolbarButton
+              icon={Redo}
+              title="Ponów (Ctrl+Y)"
+              active={false}
+              disabled={!history.canRedo}
+              onClick={history.redo}
+              testId="vertical-toolbar-redo"
+            />
 
             <Divider />
 
@@ -454,65 +351,39 @@ export function ExcalidrawVerticalToolbar({
           </>
         )}
       </div>
+
+      {/* Popupy obok szyny: pozycja względem <aside>, więc przewijana lista ich nie przycina */}
+      {openMenu === 'shapes' && !readOnly && (
+        <RailPopup ref={popupRef} top={menuTop} className="min-w-[150px]">
+          <ShapeMenuItems
+            activeTool={activeTool}
+            selectedShape={selectedShape}
+            onSelect={selectShape}
+          />
+        </RailPopup>
+      )}
+
+      {openMenu === 'more' && isCompactHeight && (
+        <RailPopup
+          ref={popupRef}
+          top={menuTop}
+          className="min-w-[160px]"
+          testId="vertical-toolbar-more-menu"
+        >
+          {groupActions.map((action) => (
+            <MoreMenuItem
+              key={action.testId}
+              icon={action.icon}
+              label={action.label}
+              testId={action.testId}
+              onClick={() => {
+                setOpenMenu(null);
+                action.run?.();
+              }}
+            />
+          ))}
+        </RailPopup>
+      )}
     </aside>
   );
 }
-
-function ToolbarButton({
-  icon: Icon,
-  title,
-  active = false,
-  onClick,
-  disabled = false,
-  testId,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  active?: boolean;
-  onClick: () => void;
-  disabled?: boolean;
-  testId?: string;
-}) {
-  return (
-    <Tooltip content={title} position="right">
-      <button
-        type="button"
-        onClick={onClick}
-        disabled={disabled}
-        data-testid={testId}
-        aria-label={title}
-        className={`relative p-1.5 rounded-md transition-colors flex items-center justify-center ${
-          active ? 'bg-blue-500/20 text-blue-600' : 'text-gray-700 hover:bg-gray-100'
-        } ${disabled ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer'}`}
-      >
-        <Icon className="w-5 h-5" />
-      </button>
-    </Tooltip>
-  );
-}
-
-function MoreMenuItem({
-  icon: Icon,
-  label,
-  onClick,
-  testId,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  onClick: () => void;
-  testId?: string;
-}) {
-  return (
-    <button
-      type="button"
-      data-testid={testId}
-      onClick={onClick}
-      className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-100 transition-colors"
-    >
-      <Icon className="w-4 h-4 text-gray-500" />
-      <span>{label}</span>
-    </button>
-  );
-}
-
-const Divider = () => <div className="h-px w-6 bg-gray-200 my-1" />;
