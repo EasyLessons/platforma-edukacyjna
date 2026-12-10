@@ -4,54 +4,29 @@
  * Mini-pasek tabeli (etap B2): widoczny, gdy zaznaczona jest tabela (cała grupa albo komórka po wejściu
  * w grupę). Dodaje / usuwa wiersz i kolumnę - przy zaznaczonej komórce obok niej, inaczej na końcu.
  * Tekst komórki edytuje się natywnie (podwójne kliknięcie w komórkę). Viewer paska nie dostaje.
+ *
+ * Pasek wisi przy tabeli (jak menu kontekstowe): na środku nad nią, a gdy tam jest nagłówek albo
+ * panel właściwości - pod nią (table-anchor.ts). Jedzie razem z tabelą przy przewijaniu i zoomie,
+ * chowa się na czas przeciągania i zmiany rozmiaru.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import { createLogger } from '@/_new/lib/logger';
-import { safeInset } from '@/_new/features/whiteboard/hooks/use-whiteboard-ui-metrics';
 import { editTable, selectedTable, type TableEdit } from './table';
+import { placeTableBar, tableScreenRect, type Rect } from './table-anchor';
 
 const log = createLogger('board-engine/table-toolbar');
 
-// Layout: same band as the Excalidraw properties panel (top 84 / left 74 / ~220 px wide,
-// see properties-panel-toggle.tsx and excalidraw-theme.css), so the bar keeps clear of it.
-const TOOLBAR_TOP = 84;
-const PROPS_PANEL_RIGHT_EDGE = 74 + 220 + 12;
-/** Upper bound of the bar width (label with a cell, e.g. "TABELA · 10:10", plus 4 buttons). */
-const TOOLBAR_MAX_WIDTH = 480;
-/** Narrowest board on which the bar fits on top, right of the properties panel. */
-export const TABLE_TOOLBAR_TOP_MIN_WIDTH = PROPS_PANEL_RIGHT_EDGE + TOOLBAR_MAX_WIDTH + 16;
-/** Bottom placement keeps this far from both side edges (left tool rail: 16 + ~46 px + gap). */
-export const TABLE_TOOLBAR_SIDE_CLEARANCE = 72;
-/** Floor for the bottom max width on absurdly narrow boards (label + one button per row). */
-const MIN_BOTTOM_WIDTH = 160;
-
-export type TableToolbarPlacement = 'top' | 'bottom';
-
-/**
- * Narrower boards (phone, laptop with the boards sidebar open) have no room on top: the bar
- * would cover the properties panel and the phone search button, so it goes to the bottom
- * status stack. Width 0 = not measured yet (SSR, jsdom) -> top.
- */
-export function tableToolbarPlacement(boardWidth: number): TableToolbarPlacement {
-  return boardWidth > 0 && boardWidth < TABLE_TOOLBAR_TOP_MIN_WIDTH ? 'bottom' : 'top';
-}
-
-/** Board width (clientWidth), updated by ResizeObserver; 0 until measured. */
-export function useBoardWidth(board: HTMLElement | null): number {
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    if (!board) return;
-    const update = () => setWidth(board.clientWidth);
-    update();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(update);
-    observer.observe(board);
-    return () => observer.disconnect();
-  }, [board]);
-  return width;
-}
+// Layout (px)
+const GAP = 10; // table <-> bar
+const MARGIN = 16; // board edges
+const HEADER_FALLBACK_BOTTOM = 72; // header cards: 16 + 56
+const HEADER_CARDS =
+  '[data-testid="header-left-card"], [data-testid="header-center-search"], [data-testid="header-right-card"]';
+const RAIL = '[data-testid="excalidraw-vertical-toolbar"]';
+// Excalidraw properties panel (desktop and mobile mode) - the bar must not cover it
+const AVOID = '.App-menu_top .App-menu__left, .App-bottom-bar .App-mobile-menu';
 
 type Selection = ReturnType<typeof selectedTable>;
 
@@ -90,29 +65,85 @@ const BUTTONS: { edit: TableEdit; label: string; title: string }[] = [
 interface TableToolbarProps {
   api: ExcalidrawImperativeAPI | null;
   selection: Selection;
-  /** 'top' = own row under the header; 'bottom' = bare bar for the board status stack. */
-  placement?: TableToolbarPlacement;
-  /** Bottom placement: max bar width in px (board width minus side clearance). */
-  maxWidth?: number;
 }
 
-export function TableToolbar({ api, selection, placement = 'top', maxWidth }: TableToolbarProps) {
+type Point = { left: number; top: number };
+
+/** Rect of `el` relative to `origin` (null when not rendered). */
+function relRect(el: Element | null, origin: DOMRect): Rect | null {
+  const r = el?.getBoundingClientRect();
+  if (!r || r.width === 0) return null;
+  return { left: r.left - origin.left, top: r.top - origin.top, width: r.width, height: r.height };
+}
+
+export function TableToolbar({ api, selection }: TableToolbarProps) {
+  const barRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<Point | null>(null);
+  const tableId = selection?.tableId ?? null;
+  const cellKey = selection?.cell ? `${selection.cell.row}:${selection.cell.col}` : '';
+
+  // Follow the table: recompute on every scene/scroll/zoom change
+  useEffect(() => {
+    if (!api || !tableId) return;
+    const update = () => {
+      const bar = barRef.current;
+      const board = bar?.offsetParent;
+      if (!bar || !(board instanceof HTMLElement)) return;
+      const appState = api.getAppState();
+      let next: Point | null = null;
+      if (!appState.selectedElementsAreBeingDragged && !appState.isResizing) {
+        const origin = board.getBoundingClientRect();
+        const canvas = relRect(board.querySelector('.excalidraw'), origin);
+        const table = tableScreenRect(api.getSceneElements(), appState, tableId);
+        if (table) {
+          if (canvas) {
+            table.left += canvas.left;
+            table.top += canvas.top;
+          }
+          const headerBottom = Math.max(
+            HEADER_FALLBACK_BOTTOM,
+            ...[...board.querySelectorAll(HEADER_CARDS)].map((el) => {
+              const r = relRect(el, origin);
+              return r ? r.top + r.height : 0;
+            })
+          );
+          const rail = relRect(board.querySelector(RAIL), origin);
+          const avoid = [...board.querySelectorAll(AVOID)]
+            .map((el) => relRect(el, origin))
+            .filter((r): r is Rect => r !== null);
+          next = placeTableBar(table, {
+            boardWidth: board.clientWidth,
+            boardHeight: board.clientHeight,
+            barWidth: bar.offsetWidth,
+            barHeight: bar.offsetHeight,
+            minTop: headerBottom + 12,
+            margin: MARGIN,
+            minLeft: rail ? rail.left + rail.width + 8 : MARGIN,
+            gap: GAP,
+            avoid,
+          });
+          next = { left: Math.round(next.left), top: Math.round(next.top) };
+        }
+      }
+      setPos((prev) => (prev?.left === next?.left && prev?.top === next?.top ? prev : next));
+    };
+    update();
+    return api.onChange(update);
+  }, [api, tableId, cellKey]);
+
   if (!api || !selection) return null;
-  const { tableId, cell } = selection;
-  const bar = (
+  const { cell } = selection;
+  return (
     <div
+      ref={barRef}
       role="toolbar"
       aria-label="Tabela"
       data-testid="table-toolbar"
-      data-placement={placement}
-      className="pointer-events-auto flex min-w-0 flex-wrap items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white/95 p-1 text-sm shadow-[0_4px_12px_rgba(0,0,0,0.08)] backdrop-blur-xl"
-      style={
-        placement === 'bottom' && maxWidth
-          ? { maxWidth: Math.max(maxWidth, MIN_BOTTOM_WIDTH) }
-          : undefined
-      }
+      className="pointer-events-auto absolute z-30 flex items-center gap-1 whitespace-nowrap rounded-xl border border-gray-200 bg-white/95 p-1 text-sm shadow-[0_4px_12px_rgba(0,0,0,0.08)] backdrop-blur-xl"
+      // measured first (hidden), then placed next to the table
+      style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: 'hidden' }}
     >
-      <span className="whitespace-nowrap px-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+      <span className="px-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
         Tabela{cell ? ` · ${cell.row + 1}:${cell.col + 1}` : ''}
       </span>
       {BUTTONS.map(({ edit, label, title }) => (
@@ -122,29 +153,15 @@ export function TableToolbar({ api, selection, placement = 'top', maxWidth }: Ta
           title={title}
           data-testid={`table-${edit}`}
           onClick={() =>
-            editTable(api, tableId, edit, cell).catch((error) =>
+            editTable(api, selection.tableId, edit, cell).catch((error) =>
               log.error('Zmiana tabeli nie powiodła się', error)
             )
           }
-          className="whitespace-nowrap rounded-md px-2 py-1 text-gray-800 hover:bg-gray-100"
+          className="rounded-md px-2 py-1 text-gray-800 hover:bg-gray-100"
         >
           {label}
         </button>
       ))}
-    </div>
-  );
-  if (placement === 'bottom') return bar;
-  // Top: centred row with two equal flex spacers; the left one is at least as wide as the
-  // properties panel, so the bar moves right only when it would cover the panel. Used only on
-  // boards >= TABLE_TOOLBAR_TOP_MIN_WIDTH, where the bar fits beside the panel.
-  return (
-    <div
-      className="pointer-events-none absolute inset-x-0 z-30 flex"
-      style={{ top: safeInset(TOOLBAR_TOP, 'top') }}
-    >
-      <div aria-hidden className="grow basis-0" style={{ minWidth: PROPS_PANEL_RIGHT_EDGE }} />
-      {bar}
-      <div aria-hidden className="min-w-4 grow basis-0" />
     </div>
   );
 }

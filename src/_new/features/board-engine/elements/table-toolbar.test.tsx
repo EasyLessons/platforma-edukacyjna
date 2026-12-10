@@ -1,48 +1,103 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
-import { TABLE_TOOLBAR_TOP_MIN_WIDTH, TableToolbar, tableToolbarPlacement } from './table-toolbar';
+import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
+import { TableToolbar } from './table-toolbar';
+import { placeTableBar, tableScreenRect, type PlaceOptions } from './table-anchor';
 
-const api = {} as ExcalidrawImperativeAPI;
-const selection = { tableId: 't1', cell: { row: 0, col: 1 } };
+const cell = (row: number, col: number, x: number, y: number, isDeleted = false) =>
+  ({
+    id: `c${row}${col}`,
+    type: 'rectangle',
+    x,
+    y,
+    width: 100,
+    height: 40,
+    isDeleted,
+    customData: { kind: 'table-cell', tableId: 't1', row, col },
+  }) as unknown as ExcalidrawElement;
 
-describe('tableToolbarPlacement', () => {
-  it('na górze tylko gdy pasek mieści się obok panelu właściwości (306 + 480 + 16)', () => {
-    expect(TABLE_TOOLBAR_TOP_MIN_WIDTH).toBe(802);
-    expect(tableToolbarPlacement(TABLE_TOOLBAR_TOP_MIN_WIDTH)).toBe('top');
-    expect(tableToolbarPlacement(1440)).toBe('top');
+describe('tableScreenRect', () => {
+  it('scena -> ekran: (x + scroll) * zoom, bez usuniętych komórek', () => {
+    const elements = [cell(0, 0, 100, 200), cell(0, 1, 200, 200), cell(1, 0, 100, 240, true)];
+    const rect = tableScreenRect(
+      elements,
+      { scrollX: 50, scrollY: -100, zoom: { value: 2 } } as never,
+      't1'
+    );
+    expect(rect).toEqual({ left: 300, top: 200, width: 400, height: 80 });
   });
 
-  it('telefon w pionie (390) i laptop z panelem tablic (680) - na dole', () => {
-    expect(tableToolbarPlacement(390)).toBe('bottom');
-    expect(tableToolbarPlacement(680)).toBe('bottom');
-    expect(tableToolbarPlacement(TABLE_TOOLBAR_TOP_MIN_WIDTH - 1)).toBe('bottom');
+  it('brak tabeli -> null', () => {
+    expect(
+      tableScreenRect([], { scrollX: 0, scrollY: 0, zoom: { value: 1 } } as never, 't1')
+    ).toBeNull();
+  });
+});
+
+describe('placeTableBar', () => {
+  const opts: PlaceOptions = {
+    boardWidth: 1200,
+    boardHeight: 800,
+    barWidth: 400,
+    barHeight: 40,
+    minTop: 84,
+    margin: 16,
+    minLeft: 74,
+    gap: 10,
+    avoid: [],
+  };
+
+  it('na środku nad tabelą', () => {
+    expect(placeTableBar({ left: 400, top: 300, width: 300, height: 120 }, opts)).toEqual({
+      left: 350,
+      top: 250,
+    });
   });
 
-  it('bez pomiaru (0) zostaje na górze', () => {
-    expect(tableToolbarPlacement(0)).toBe('top');
+  it('tabela tuż pod nagłówkiem -> pasek pod tabelą', () => {
+    expect(placeTableBar({ left: 400, top: 100, width: 300, height: 120 }, opts)).toEqual({
+      left: 350,
+      top: 230,
+    });
+  });
+
+  it('panel właściwości zasłania nad i pod tabelą -> pasek obok panelu', () => {
+    const avoid = [{ left: 74, top: 84, width: 220, height: 350 }];
+    expect(
+      placeTableBar({ left: 100, top: 300, width: 300, height: 120 }, { ...opts, avoid })
+    ).toEqual({ left: 302, top: 250 });
+  });
+
+  it('tabela przy lewej krawędzi -> pasek nie wchodzi na szynę (minLeft)', () => {
+    expect(placeTableBar({ left: 0, top: 300, width: 100, height: 50 }, opts).left).toBe(74);
+  });
+
+  it('tabela poza ekranem -> pasek dociśnięty do widoku', () => {
+    const pos = placeTableBar({ left: 2000, top: 2000, width: 300, height: 120 }, opts);
+    expect(pos.left).toBe(1200 - 16 - 400);
+    expect(pos.top).toBe(800 - 16 - 40);
   });
 });
 
 describe('TableToolbar', () => {
-  it('na górze: rząd pod nagłówkiem z odstępem na panel właściwości', () => {
-    render(<TableToolbar api={api} selection={selection} />);
-    const bar = screen.getByTestId('table-toolbar');
-    expect(bar).toHaveAttribute('data-placement', 'top');
-    expect(bar.previousElementSibling).toHaveStyle({ minWidth: '306px' });
-    expect(bar).toHaveTextContent('Tabela · 1:2');
-  });
+  const api = {
+    getAppState: () => ({ scrollX: 0, scrollY: 0, zoom: { value: 1 } }),
+    getSceneElements: () => [cell(1, 1, 100, 200)],
+    onChange: vi.fn(() => () => {}),
+  } as unknown as ExcalidrawImperativeAPI;
 
-  it('na dole: sam pasek z limitem szerokości (do stosu statusów)', () => {
-    render(<TableToolbar api={api} selection={selection} placement="bottom" maxWidth={246} />);
+  it('pokazuje etykietę komórki i przyciski; do pomiaru (jsdom bez layoutu) jest ukryty', () => {
+    render(<TableToolbar api={api} selection={{ tableId: 't1', cell: { row: 1, col: 1 } }} />);
     const bar = screen.getByTestId('table-toolbar');
-    expect(bar).toHaveAttribute('data-placement', 'bottom');
-    expect(bar).toHaveStyle({ maxWidth: '246px' });
-    expect(bar.previousElementSibling).toBeNull();
+    expect(bar).toHaveTextContent('Tabela · 2:2');
+    expect(screen.getByTestId('table-add-row')).toBeInTheDocument();
+    expect(bar).toHaveStyle({ visibility: 'hidden' });
+    expect(api.onChange).toHaveBeenCalled();
   });
 
   it('bez zaznaczonej tabeli nic nie renderuje', () => {
-    const { container } = render(<TableToolbar api={api} selection={null} placement="bottom" />);
-    expect(container).toBeEmptyDOMElement();
+    render(<TableToolbar api={api} selection={null} />);
+    expect(screen.queryByTestId('table-toolbar')).toBeNull();
   });
 });
