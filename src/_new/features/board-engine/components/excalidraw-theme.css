@@ -55,6 +55,37 @@
   pointer-events: auto;
 }
 
+/* Panel schowany przyciskiem „Schowaj” (properties-panel-toggle.tsx) */
+.easylesson-board[data-props-hidden] .App-menu_top .App-menu__left {
+  display: none;
+}
+
+/*
+ * Tryb „mobile” Excalidraw (edytor < 730 px, np. wysunięty panel tablic na laptopie):
+ * panel właściwości siedzi w dolnym pasku `.App-bottom-bar`. Natywny pasek narzędzi w nim jest
+ * ukryty (.App-toolbar wyżej), więc zostaje sam panel - stawiamy go w tym samym miejscu co na
+ * desktopie (84 / 74 px od rogu tablicy, jak w properties-panel-toggle.tsx).
+ */
+.easylesson-board .excalidraw--mobile .App-bottom-bar {
+  inset: 84px auto auto 74px;
+  padding: 0;
+  display: block;
+}
+
+.easylesson-board .excalidraw--mobile .App-bottom-bar > .Island {
+  width: 220px;
+  min-width: 0;
+  max-height: calc(100vh - 180px);
+}
+
+.easylesson-board .excalidraw--mobile .App-bottom-bar > .Island:not(:has(.App-mobile-menu)) {
+  display: none;
+}
+
+.easylesson-board .excalidraw--mobile .App-mobile-menu {
+  margin-bottom: 0;
+}
+
 /*
  * Natywne kontrolki stopki Excalidraw (zoom i akcje płótna) przenosimy poza widok,
  * zachowując je w DOM dla zachowania natywnej obsługi zdarzeń.

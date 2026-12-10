@@ -57,3 +57,23 @@ describe('ExcalidrawHeader - logo', () => {
     expect(pushMock).toHaveBeenCalledWith('/dashboard?workspace=7');
   });
 });
+
+describe('ExcalidrawHeader - Udostępnij', () => {
+  it('ikona stoi obok napisu (leftIcon), nie w span.truncate pod nim', () => {
+    render(
+      <ExcalidrawHeader
+        boardId="12"
+        workspaceId={7}
+        panels={panels}
+        available={['calculator']}
+        currentUser={{ id: 1, username: 'patryk' }}
+      />
+    );
+
+    const share = screen.getByRole('button', { name: 'Udostępnij tablicę' });
+    expect(share.textContent).toContain('Udostępnij');
+    const label = share.querySelector('span.truncate');
+    expect(label?.querySelector('svg')).toBeNull();
+    expect(share.querySelector('svg')).not.toBeNull();
+  });
+});
