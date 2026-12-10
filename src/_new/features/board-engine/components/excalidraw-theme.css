@@ -3,24 +3,46 @@
  *
  * Excalidraw nie pozwala podmienić swoich komponentów UI - skórujemy go przez
  * zmienne CSS na `.excalidraw` (decyzja Patryka z 01.10.2026, ADR #75).
- * Wartości domyślne Excalidraw: node_modules/@excalidraw/excalidraw/dist/prod/index.css.
- * Tylko jasny motyw (tablica EasyLesson nie ma trybu ciemnego).
+ * Wartości domyślne Excalidraw: node_modules/@excalidraw/excalidraw/dist/prod/index.css
+ * (jasny motyw na `.excalidraw`, ciemny na `.excalidraw.theme--dark`).
+ * Tablica EasyLesson ma tylko jasny motyw (UIOptions.toggleTheme: false), więc kolory
+ * nadpisujemy tylko dla `:not(.theme--dark)` - ciemny motyw zostaje nietknięty.
  */
 
-.easylesson-board .excalidraw {
-  /* Akcent: zielony z przycisków EasyLesson (Tailwind green-600 i pochodne) */
-  --color-primary: #16a34a;
-  --color-primary-darker: #15803d;
-  --color-primary-darkest: #166534;
-  --color-primary-hover: #15803d;
-  --color-primary-light: #dcfce7;
-  --color-primary-light-darker: #bbf7d0;
-  --color-brand-hover: #15803d;
-  --color-brand-active: #166534;
-  --color-surface-primary-container: #dcfce7;
-  --color-on-primary-container: #14532d;
-  /* Zaznaczenie: niebieski jak na starej tablicy (Tailwind blue-500) */
+/*
+ * Jeden akcent dla całej tablicy: niebieski jak stara tablica (decyzja Patryka 10.12.2026).
+ * Tailwind blue-600 i pochodne - ten sam kolor co aktywne narzędzie w pionowym pasku.
+ * `.excalidraw-modal-container` to portal dialogów Excalidraw w <body> (poza `.easylesson-board`),
+ * tworzony tylko przez instancję Excalidraw tablicy.
+ */
+.easylesson-board .excalidraw:not(.theme--dark),
+.excalidraw.excalidraw-modal-container:not(.theme--dark) {
+  --color-primary: #2563eb;
+  --color-primary-darker: #1d4ed8;
+  --color-primary-darkest: #1e40af;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-light: #dbeafe;
+  --color-primary-light-darker: #bfdbfe;
+  --color-brand-hover: #1d4ed8;
+  --color-brand-active: #1e40af;
+  --color-surface-primary-container: #dbeafe;
+  --color-on-primary-container: #1e3a8a;
+  /* Obrys zaznaczenia (rysowany na canvasie; Excalidraw czyta tę zmienną z kontenera
+     przy każdym renderze) - blue-500 jak zaznaczenie na starej tablicy */
   --color-selection: #3b82f6;
+}
+
+/* Wyspy (panel właściwości, menu kontekstowe, popupy) w tokenach paneli EasyLesson */
+.easylesson-board .excalidraw:not(.theme--dark) {
+  --island-bg-color: rgba(255, 255, 255, 0.95);
+  --shadow-island: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+/* Font aplikacji (Geist z <body>) zamiast Assistant: `inherit` w zmiennej daje wartość
+   nieważną, więc `font-family: var(--ui-font)` dziedziczy font rodzica */
+.easylesson-board .excalidraw,
+.excalidraw.excalidraw-modal-container {
+  --ui-font: inherit;
 }
 
 /*
@@ -53,6 +75,14 @@
   top: 68px;
   left: 58px;
   pointer-events: auto;
+}
+
+/* Wyspa panelu właściwości (desktop i tryb mobile) - ramka i rozmycie jak pionowy pasek narzędzi */
+.easylesson-board .App-menu_top .selected-shape-actions > .Island,
+.easylesson-board .excalidraw--mobile .App-bottom-bar > .Island {
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  backdrop-filter: blur(24px);
 }
 
 /* Panel schowany przyciskiem „Schowaj” (properties-panel-toggle.tsx) */
@@ -101,10 +131,19 @@
 }
 
 /*
- * f(x) i slot `topRightExtra` - stara responsywność wycofana na rzecz układu 1:1.
+ * „Przewiń do zawartości” - pigułka na dole na środku tablicy (Excalidraw: 30 px, w trybie
+ * mobile 80 px nad dolnym paskiem, który u nas stoi na górze).
  */
-.easylesson-fx-mobile {
-  display: none !important;
+.easylesson-board .excalidraw .scroll-back-to-content {
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  border-radius: 9999px;
+  border-color: #e5e7eb;
+  box-shadow: var(--shadow-island);
+  font-size: 14px;
+}
+
+.easylesson-board .excalidraw .scroll-back-to-content:active {
+  border-color: var(--color-primary);
 }
 
 /* Notatka (elements/note.tsx) to embeddable z wewnętrznym linkiem `easylesson:note` -
