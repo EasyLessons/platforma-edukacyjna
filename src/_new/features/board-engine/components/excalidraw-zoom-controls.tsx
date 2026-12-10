@@ -30,8 +30,9 @@ interface ExcalidrawZoomControlsProps {
 }
 
 const ZOOM_STEP = 0.1;
+// Same range as Excalidraw 0.18 (MIN_ZOOM/MAX_ZOOM in its constants, not exported)
 const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 5.0;
+const MAX_ZOOM = 30;
 // Below this difference the displayed percentage does not change
 const ZOOM_EPSILON = 0.005;
 
@@ -115,7 +116,8 @@ export function ExcalidrawZoomControls({ api }: ExcalidrawZoomControlsProps) {
         MAX_ZOOM,
         Math.max(MIN_ZOOM, Math.round((current + delta) * 10) / 10)
       );
-      if (nextZoom === current) return;
+      // Never move against the step direction (e.g. at or past the range edge)
+      if (delta > 0 ? nextZoom <= current : nextZoom >= current) return;
       api.updateScene({ appState: getCenteredZoomState(state, nextZoom) });
       setZoom(nextZoom);
     },

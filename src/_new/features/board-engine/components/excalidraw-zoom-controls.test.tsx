@@ -129,13 +129,30 @@ describe('ExcalidrawZoomControls - zoom w srodku widoku', () => {
     expect(fake.state.zoom.value).toBe(1.5);
   });
 
-  it('na granicy zakresu nie wywoluje updateScene', async () => {
+  it('na granicy zakresu Excalidraw (30 i 0.1) nie wywoluje updateScene', async () => {
     const user = userEvent.setup();
-    const fake = createFakeApi({ zoom: { value: 5 } });
+    const fake = createFakeApi({ zoom: { value: 30 } });
     render(<ExcalidrawZoomControls api={fake.asApi} />);
 
     await user.click(screen.getByRole('button', { name: 'Powiększ' }));
     expect(fake.api.updateScene).not.toHaveBeenCalled();
+
+    fake.state.zoom = { value: 0.1 };
+    await user.click(screen.getByRole('button', { name: 'Pomniejsz' }));
+    expect(fake.api.updateScene).not.toHaveBeenCalled();
+  });
+
+  it('powyzej 500% (kolko/pinch) krok dalej idzie o 10 pp, bez skoku w dol', async () => {
+    const user = userEvent.setup();
+    const fake = createFakeApi({ zoom: { value: 10 } });
+    render(<ExcalidrawZoomControls api={fake.asApi} />);
+
+    await user.click(screen.getByRole('button', { name: 'Powiększ' }));
+    expect(fake.state.zoom.value).toBe(10.1);
+
+    fake.state.zoom = { value: 10 };
+    await user.click(screen.getByRole('button', { name: 'Pomniejsz' }));
+    expect(fake.state.zoom.value).toBe(9.9);
   });
 });
 
