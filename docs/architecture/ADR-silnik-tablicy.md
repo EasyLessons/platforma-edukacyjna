@@ -435,8 +435,9 @@ _(Stan z 12.10.2026. Slot `topRightExtra` usunięty w #143; gdzie są przyciski 
 | Notatka MD, tabela, PDF, upload obrazów | B2 | ustalenia 1-2 wyżej |
 | `toolbar_visible` | decyzja | pasek to pasek Excalidraw ("własny pasek - nie teraz") |
 
-_Od #123 nieaktualne wiersze „Pasek narzędzi, zoom…” i `toolbar_visible`: pasek i zoom są nasze, `toolbar_visible`
-chowa naszą szynę; osoby online (#146) i „Rozmowa” (Daily) są w prawej karcie nagłówka (`header-right-card.tsx`).
+_Nieaktualne wiersze „Pasek narzędzi, zoom…” i `toolbar_visible`: od #123 pasek i zoom są nasze, `toolbar_visible`
+chowa naszą szynę od audytu 09.11.2026 (3a15d49); osoby online (#146) i „Rozmowa” (Daily) są w prawej karcie
+nagłówka (`header-right-card.tsx`).
 Szczegóły - „Poprawka 10.12.2026” niżej._
 
 ## Etap B2 - elementy EasyLesson przy Excalidraw (12.10.2026)
@@ -485,10 +486,11 @@ Pkt 4 decyzji („Własny pasek narzędzi — nie teraz”) i wiersze tabeli B1 
 nieaktualne; zostają wyżej jako historia. Stan w kodzie (`release/baseline`, PR #123 i #137–#146,
 `src/_new/features/board-engine/components/`):
 
-- **Własny układ dookoła płótna (#123):** nagłówek (`excalidraw-header.tsx` + `header-left-card.tsx` /
-  `header-right-card.tsx`), pionowa szyna narzędzi (`excalidraw-vertical-toolbar.tsx` + `excalidraw-toolbar-parts.tsx`),
-  zoom (`excalidraw-zoom-controls.tsx`), pływający przycisk Tutor AI w prawym dolnym rogu tablicy. `toolbar_visible`
-  chowa naszą szynę. Slot `topRightExtra` usunięty (#143).
+- **Własny układ dookoła płótna (#123):** nagłówek (`excalidraw-header.tsx`), pionowa szyna narzędzi
+  (`excalidraw-vertical-toolbar.tsx`), zoom (`excalidraw-zoom-controls.tsx`), pływający przycisk Tutor AI w prawym
+  dolnym rogu tablicy. Później: karty nagłówka wydzielone do `header-left-card.tsx` / `header-right-card.tsx` (#146),
+  części szyny do `excalidraw-toolbar-parts.tsx` (#145); `toolbar_visible` chowa naszą szynę od 3a15d49
+  (09.11.2026, bezpośrednio na `release/baseline`). Slot `topRightExtra` usunięty (#143).
 - **Natywne UI Excalidraw schowane CSS-em** (`excalidraw-theme.css`): pasek kształtów, prawy górny róg, menu główne
   i stopka (zoom, cofnij/ponów). Stopka ma `display: none`, a nie przesunięcie poza widok: Excalidraw daje przyciskom
   `visibility: visible`, więc Tab łapał fokus na ukrytym zoomie i przewijał płótno o ~10 000 px (#140); do tego
